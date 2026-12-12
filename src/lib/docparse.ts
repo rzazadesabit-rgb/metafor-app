@@ -182,6 +182,13 @@ export function parseDocument(text: string): ParsedDoc {
     }
   }
 
+  // no VAT wording: use the document total to tell whether VAT was added on top of the item prices
+  if (!vatMode && docTotal && lines.length) {
+    const sum = lines.reduce((a, l) => a + l.total, 0)
+    if (close(sum, docTotal)) vatMode = 'Included'
+    else if (close(sum * 1.18, docTotal)) vatMode = 'Excluded'
+  }
+
   return { docNo, date, vatNo, vatMode, docTotal, lines, headLines: raw.slice(0, 8) }
 }
 
