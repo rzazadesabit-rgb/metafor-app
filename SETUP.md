@@ -24,9 +24,8 @@ Two free accounts: **Supabase** (database, logins, document storage) and **Cloud
    - Project / Worker name: `metafor-app` (must match `name` in `wrangler.jsonc`)
    - Build command: `npm run build`
    - Deploy command: `npx wrangler deploy`
-   - **Build variables** (under Advanced settings, or later in Settings → Build → Variables and secrets):
-     - `VITE_SUPABASE_URL` = the Project URL from Supabase
-     - `VITE_SUPABASE_ANON_KEY` = the anon / publishable key from Supabase (starts with `sb_publishable_` or `eyJ`)
+   - No variables needed: the Supabase address and publishable key are in `src/lib/supabase.ts`.
+     (Never use a `sb_secret_…` key in the app.)
 4. Click **Deploy**. After a minute you get an address like `https://metafor-app.<your-name>.workers.dev`.
 5. Back in Supabase: **Authentication → URL Configuration** → set **Site URL** to that address (needed for "Forgot password" emails).
 
