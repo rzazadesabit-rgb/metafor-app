@@ -10,6 +10,7 @@ import { exportRows } from '../lib/excel'
 export function CheckPill({ s }: { s: string }) {
   if (s === 'Over budget') return <span className="pill over">Over budget</span>
   if (s === 'Not in budget') return <span className="pill notin">Not in budget</span>
+  if (s === 'Return') return <span className="pill grey">Return</span>
   return <span className="pill ok">OK</span>
 }
 
@@ -69,7 +70,7 @@ export default function Purchases() {
         <div><label>Supplier</label><select value={f.supplier} onChange={set('supplier')}><option value="">All</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         <div><label>Recorded by</label><select value={f.employee} onChange={set('employee')}><option value="">All</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></div>
         <div><label>Category</label><select value={f.category} onChange={set('category')}><option value="">All</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></div>
-        <div><label>Budget check</label><select value={f.check} onChange={set('check')}><option value="">All</option><option>Over budget</option><option>Not in budget</option><option>OK</option></select></div>
+        <div><label>Budget check</label><select value={f.check} onChange={set('check')}><option value="">All</option><option>Over budget</option><option>Not in budget</option><option>OK</option><option>Return</option></select></div>
         <div><label>From</label><input type="date" value={f.from} onChange={set('from')} /></div>
         <div><label>To</label><input type="date" value={f.to} onChange={set('to')} /></div>
         <div><label>Search</label><input placeholder="Item, brand, invoice…" value={f.q} onChange={set('q')} /></div>

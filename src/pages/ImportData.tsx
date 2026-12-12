@@ -118,7 +118,7 @@ export default function ImportData() {
       <div className="card">
         <p>Upload a filled <strong>Metafor_Expense_Template.xlsx</strong>. Projects, suppliers and budget items are matched by code/name and updated; purchases and payments are added as new records.</p>
         <p className="muted">Employee names in the file must match names on the Team page. Run the import once per file; running it twice adds the purchases twice.</p>
-        <input type="file" accept=".xlsx" onChange={async (e) => { const f = e.target.files?.[0]; setLog([]); setWb(f ? await readWorkbook(f) : null) }} />
+        <input type="file" accept=".xlsx" onChange={async (e) => { const f = e.target.files?.[0]; setLog([]); setWb(null); if (!f) return; try { setWb(await readWorkbook(f)) } catch (x) { setLog(['Error: could not read the file (' + (x as Error).message + ')']) } }} />
         {wb && <p className="muted">Found: {Object.entries(wb).map(([k, v]) => `${k} (${v.length} rows)`).join(', ')}</p>}
         <button disabled={!wb || busy} onClick={run}>{busy ? 'Importing…' : 'Import'}</button>
         {log.length > 0 && <ul>{log.map((l, i) => <li key={i} className={l.startsWith('Error') ? 'error' : ''}>{l}</li>)}</ul>}

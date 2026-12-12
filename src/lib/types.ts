@@ -23,7 +23,7 @@ export interface LineChecked {
   vat_rate: number; net_unit_price: number; net_total: number; vat_amount: number; gross_total: number
   purchase_no: string; purchase_date: string; supplier_id: string | null; document_no: string | null; recorded_by: string
   supplier_name: string | null; project_code: string; project_name: string; budget_item_code: string | null
-  budget_unit_price: number | null; price_diff_pct: number | null; budget_check: 'OK' | 'Over budget' | 'Not in budget'
+  budget_unit_price: number | null; price_diff_pct: number | null; budget_check: 'OK' | 'Over budget' | 'Not in budget' | 'Return'
   recorded_by_name: string | null
 }
 export interface Payment {

@@ -25,7 +25,7 @@ export function lineCalc(l: LineDraft, budgetPrice: number | null | undefined) {
   const qty = Number(l.quantity) || 0
   const price = Number(l.doc_unit_price) || 0
   const t = lineTotals(qty, price, l.vat_mode, (Number(l.vat_rate) || 0) / 100)
-  const status = budgetStatus(t.netUnit, budgetPrice)
+  const status = budgetStatus(t.netUnit, budgetPrice, qty)
   const diff = budgetPrice ? t.netUnit / budgetPrice - 1 : null
   return { ...t, status, diff }
 }
@@ -84,6 +84,7 @@ export default function LineEditor({ line, index, onChange, onRemove }: {
           Net {azn(c.netUnit)} / {line.unit} · Net total {azn(c.netTotal)} · VAT {azn(c.vat)} · <strong>Total {azn(c.gross)} AZN</strong>
           {' · '}
           {c.status === 'Not in budget' && <span className="pill notin">Not in budget</span>}
+          {c.status === 'Return' && <span className="pill grey">Return (lowers cost and supplier debt)</span>}
           {c.status === 'OK' && <span className="pill ok">Within budget ({azn(bi?.unit_price)})</span>}
           {c.status === 'Over budget' && (
             <div className="warn">Price above budget: {azn(c.netUnit)} vs budget {azn(bi?.unit_price)} AZN/{line.unit} ({pct(c.diff)}, +{azn((c.netUnit - (bi?.unit_price ?? 0)) * (Number(line.quantity) || 0))} AZN on this line)</div>

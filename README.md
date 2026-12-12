@@ -1,32 +1,35 @@
-# React + TypeScript + Vite
+# Metafor App
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Company app for Metafor: tracks MEP project purchases, payments, supplier and employee balances, and checks every purchase price against the project budget. Works on phones (installable) and desktops.
 
-Currently, two official plugins are available:
+- **Spec:** [Metafor App: feature spec and plan](https://claude.ai/artifact/JQJcJVz6fv5avfCeSzDpKL)
+- **Going live:** see [SETUP.md](SETUP.md) (about 20 minutes, free accounts)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Release 1 (this version)
 
-## React Compiler
+- Sign-in for each employee; admin and employee roles
+- Record a purchase from the phone: supplier, invoice no., photo/PDF, item lines split across projects, VAT included / excluded / none
+- Instant budget price check on every item (net price vs. budget unit price, any increase is flagged)
+- Payments: company cash, bank transfer, employee's own money, cash deposits and their return, refunds, reimbursements
+- Returns as negative-quantity lines (lower project cost and supplier debt)
+- Balances: what we owe each supplier and employee, deposits still held
+- Projects with budget/offer items (manual or Excel import), budget vs. actual, project document folder
+- Employees can't change saved records directly: edits and deletes go to the admin for approval
+- Excel export of purchases, payments and balances; one-time import of `Metafor_Expense_Template.xlsx`
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Tech
 
-## Expanding the Oxlint configuration
+- React + TypeScript + Vite, installable PWA (`vite-plugin-pwa`)
+- Supabase: Postgres with row-level security, auth, file storage (bucket `documents`, path `<project code>/<purchase no>/<file>`)
+- Schema and all business rules: `supabase/migrations/`
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+## Local development
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npx supabase start          # needs Docker; applies the migrations
+cp .env.example .env.local  # put the local API URL and anon key from `npx supabase status`
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+The first user created becomes the admin; everyone after that is an employee (change roles on the Team page).

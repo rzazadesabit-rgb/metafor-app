@@ -228,6 +228,7 @@ select l.*,
   b.unit_price as budget_unit_price,
   case when b.unit_price > 0 then round(l.net_unit_price / b.unit_price - 1, 4) end as price_diff_pct,
   case
+    when l.quantity < 0 then 'Return'
     when b.id is null then 'Not in budget'
     when round(l.net_unit_price, 4) > round(b.unit_price, 4) then 'Over budget'
     else 'OK'

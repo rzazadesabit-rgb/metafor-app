@@ -12,7 +12,8 @@ export function round2(n: number) {
   return Math.round((n + Number.EPSILON) * 100) / 100
 }
 
-export function budgetStatus(netUnit: number, budgetUnit: number | null | undefined) {
+export function budgetStatus(netUnit: number, budgetUnit: number | null | undefined, qty = 1) {
+  if (qty < 0) return 'Return' as const
   if (budgetUnit == null) return 'Not in budget' as const
   return Math.round(netUnit * 1e4) > Math.round(budgetUnit * 1e4) ? ('Over budget' as const) : ('OK' as const)
 }

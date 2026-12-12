@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import type { BudgetItem, Profile, Project, Supplier } from './types'
@@ -26,6 +26,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [budget, setBudget] = useState<BudgetItem[]>([])
   const [loading, setLoading] = useState(true)
+  const loadedOnce = useRef(false)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setAuthReady(true) })
@@ -34,8 +35,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const reload = useCallback(async () => {
-    if (!session) { setLoading(false); return }
-    setLoading(true)
+    if (!session) { setLoading(false); loadedOnce.current = false; return }
+    if (!loadedOnce.current) setLoading(true)
     const [pr, su, pf, bu] = await Promise.all([
       supabase.from('projects').select('*').order('code'),
       supabase.from('suppliers').select('*').order('name'),
@@ -48,6 +49,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setBudget(bu.data ?? [])
     setMe((pf.data ?? []).find((p) => p.id === session.user.id) ?? null)
     setLoading(false)
+    loadedOnce.current = true
   }, [session])
 
   useEffect(() => { if (authReady) reload() }, [authReady, reload])

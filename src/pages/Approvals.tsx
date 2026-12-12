@@ -5,6 +5,11 @@ import { useData } from '../lib/data'
 import type { EditRequest } from '../lib/types'
 import { fmtDate } from '../lib/format'
 
+const FIELD_LABEL: Record<string, string> = {
+  doc_unit_price: 'Unit price on document', quantity: 'Quantity', vat_mode: 'VAT', vat_rate: 'VAT %', project_id: 'Project', budget_item_id: 'Budget item',
+  supplier_id: 'Supplier', employee_id: 'Employee', purchase_id: 'Purchase', purchase_date: 'Date', payment_date: 'Date', document_no: 'Invoice no.',
+}
+
 const TABLE_LABEL = { purchases: 'Purchase', purchase_lines: 'Purchase item', payments: 'Payment' }
 
 export default function Approvals() {
@@ -80,7 +85,7 @@ export default function Approvals() {
                 <table>
                   <thead><tr><th>Field</th><th>Now</th><th>Requested</th></tr></thead>
                   <tbody>{Object.entries(r.changes).filter(([k, v]) => !cur || String(cur[k] ?? '') !== String(v ?? '')).map(([k, v]) => (
-                    <tr key={k}><td>{k.replace(/_id$/, '').replace(/_/g, ' ')}</td><td>{cur ? show(k, cur[k]) : ''}</td><td><strong>{show(k, v)}</strong></td></tr>
+                    <tr key={k}><td>{FIELD_LABEL[k] ?? k.replace(/_/g, ' ')}</td><td>{cur ? show(k, cur[k]) : ''}</td><td><strong>{show(k, v)}</strong></td></tr>
                   ))}</tbody>
                 </table>
               </div>

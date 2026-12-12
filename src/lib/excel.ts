@@ -17,35 +17,85 @@ export async function exportRows(fileName: string, sheetName: string, columns: {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 
+// Minimal, tolerant .xlsx reader (values only) built on JSZip. Ignores comments, drawings and styles.
 export type SheetRows = Record<string, Record<string, unknown>[]>
 
-// Reads every sheet into an array of objects keyed by the header row.
+const colIndex = (ref: string) => {
+  const letters = ref.replace(/\d+/g, '')
+  let n = 0
+  for (const ch of letters) n = n * 26 + (ch.charCodeAt(0) - 64)
+  return n
+}
+
 export async function readWorkbook(file: File): Promise<SheetRows> {
-  const ExcelJS = (await import('exceljs')).default
-  const wb = new ExcelJS.Workbook()
-  await wb.xlsx.load(await file.arrayBuffer())
-  const out: SheetRows = {}
-  wb.eachSheet((ws) => {
-    const headers: string[] = []
-    ws.getRow(1).eachCell((cell, col) => { headers[col] = String(cell.value ?? '').trim() })
-    const rows: Record<string, unknown>[] = []
-    ws.eachRow((row, n) => {
-      if (n === 1) return
-      const obj: Record<string, unknown> = {}
-      let any = false
-      row.eachCell((cell, col) => {
-        const h = headers[col]
-        if (!h) return
-        let v: unknown = cell.value
-        if (v && typeof v === 'object' && 'result' in (v as object)) v = (v as { result: unknown }).result
-        if (v && typeof v === 'object' && 'richText' in (v as object)) v = (v as { richText: { text: string }[] }).richText.map((t) => t.text).join('')
-        if (v !== null && v !== undefined && v !== '') any = true
-        obj[h] = v
-      })
-      if (any) rows.push(obj)
+  const JSZip = (await import('jszip')).default
+  const zip = await JSZip.loadAsync(await file.arrayBuffer())
+  const parse = async (path: string) => {
+    const f = zip.file(path)
+    return f ? new DOMParser().parseFromString(await f.async('string'), 'application/xml') : null
+  }
+  const shared: string[] = []
+  const ss = await parse('xl/sharedStrings.xml')
+  ss?.querySelectorAll('si').forEach((si) => shared.push(Array.from(si.getElementsByTagName('t')).map((t) => t.textContent ?? '').join('')))
+
+  // Which number formats are dates
+  const dateStyles = new Set<number>()
+  const styles = await parse('xl/styles.xml')
+  if (styles) {
+    const custom = new Map<number, string>()
+    styles.querySelectorAll('numFmts numFmt').forEach((f) => custom.set(Number(f.getAttribute('numFmtId')), f.getAttribute('formatCode') ?? ''))
+    styles.querySelectorAll('cellXfs xf').forEach((xf, i) => {
+      const id = Number(xf.getAttribute('numFmtId'))
+      const code = custom.get(id) ?? ''
+      if ((id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /(^|[^"\\])[dy]/i.test(code.replace(/"[^"]*"/g, ''))) dateStyles.add(i)
     })
-    out[ws.name] = rows
-  })
+  }
+
+  const wb = await parse('xl/workbook.xml')
+  const rels = await parse('xl/_rels/workbook.xml.rels')
+  const target = new Map<string, string>()
+  rels?.querySelectorAll('Relationship').forEach((r) => target.set(r.getAttribute('Id') ?? '', r.getAttribute('Target') ?? ''))
+  const out: SheetRows = {}
+  for (const sh of Array.from(wb?.getElementsByTagName('sheet') ?? [])) {
+    const name = sh.getAttribute('name') ?? ''
+    const rid = sh.getAttribute('r:id') ?? sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') ?? ''
+    let t = target.get(rid) ?? ''
+    t = t.startsWith('/') ? t.slice(1) : 'xl/' + t
+    const doc = await parse(t)
+    if (!doc) continue
+    const grid: Map<number, Map<number, unknown>> = new Map()
+    doc.querySelectorAll('sheetData row').forEach((row) => {
+      const r = Number(row.getAttribute('r'))
+      const cells = new Map<number, unknown>()
+      row.querySelectorAll('c').forEach((c) => {
+        const type = c.getAttribute('t')
+        const s = Number(c.getAttribute('s') ?? -1)
+        const v = c.getElementsByTagName('v')[0]?.textContent
+        let val: unknown = null
+        if (type === 's') val = v != null ? shared[Number(v)] : null
+        else if (type === 'inlineStr') val = Array.from(c.getElementsByTagName('t')).map((x) => x.textContent).join('')
+        else if (type === 'str' || type === 'e') val = v ?? null
+        else if (type === 'b') val = v === '1'
+        else if (v != null && v !== '') {
+          const num = Number(v)
+          val = dateStyles.has(s) ? new Date(Math.round((num - 25569) * 864e5)) : num
+        }
+        if (val !== null && val !== '') cells.set(colIndex(c.getAttribute('r') ?? 'A'), val)
+      })
+      if (cells.size) grid.set(r, cells)
+    })
+    const headerRow = grid.get(1)
+    const rows: Record<string, unknown>[] = []
+    if (headerRow) {
+      for (const [r, cells] of [...grid.entries()].sort((a, b) => a[0] - b[0])) {
+        if (r === 1) continue
+        const obj: Record<string, unknown> = {}
+        for (const [col, h] of headerRow) obj[String(h).trim()] = cells.get(col) ?? null
+        rows.push(obj)
+      }
+    }
+    out[name] = rows
+  }
   return out
 }
 
