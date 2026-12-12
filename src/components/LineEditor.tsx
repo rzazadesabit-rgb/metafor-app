@@ -14,6 +14,7 @@ export interface LineDraft {
   doc_unit_price: string
   vat_mode: VatMode
   vat_rate: string // percent, e.g. "18"
+  check?: Partial<Record<'description' | 'unit' | 'quantity' | 'doc_unit_price' | 'budget_item_id', true>> // read from a document: please check
 }
 
 export const emptyLine = (project_id = '', vat_mode: VatMode = 'Excluded'): LineDraft => ({
@@ -37,14 +38,23 @@ export default function LineEditor({ line, index, onChange, onRemove }: {
   const items = budget.filter((b) => b.project_id === line.project_id)
   const bi = budget.find((b) => b.id === line.budget_item_id)
   const c = lineCalc(line, bi?.unit_price)
-  const set = (patch: Partial<LineDraft>) => onChange({ ...line, ...patch })
+  const set = (patch: Partial<LineDraft>) => {
+    // editing a field means the person has checked it
+    const check = { ...line.check }
+    for (const k of Object.keys(patch)) delete check[k as keyof typeof check]
+    onChange({ ...line, ...patch, check })
+  }
+  const ck = (k: keyof NonNullable<LineDraft['check']>) => (line.check?.[k] ? 'field uncertain' : 'field')
   const filled = Number(line.quantity) && Number(line.doc_unit_price)
 
   return (
     <div className={`line-card ${filled && c.status === 'Over budget' ? 'over' : ''}`}>
       <div className="actions" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
         <strong>Item {index + 1}</strong>
-        {onRemove && <button type="button" className="small secondary" onClick={onRemove}>Remove</button>}
+        <span className="actions">
+          {line.check && Object.keys(line.check).length > 0 && <button type="button" className="small secondary" onClick={() => onChange({ ...line, check: {} })}>✓ Checked</button>}
+          {onRemove && <button type="button" className="small secondary" onClick={onRemove}>Remove</button>}
+        </span>
       </div>
       <div className="row">
         <div className="field"><label>Project</label>
@@ -53,7 +63,7 @@ export default function LineEditor({ line, index, onChange, onRemove }: {
             {projects.filter((p) => p.status !== 'Completed' || p.id === line.project_id).map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
           </select>
         </div>
-        <div className="field"><label>Budget item</label>
+        <div className={ck('budget_item_id')}><label>Budget item</label>
           <select value={line.budget_item_id} onChange={(e) => {
             const b = budget.find((x) => x.id === e.target.value)
             set(b ? { budget_item_id: b.id, description: b.description, unit: b.unit } : { budget_item_id: '' })
@@ -64,16 +74,16 @@ export default function LineEditor({ line, index, onChange, onRemove }: {
         </div>
       </div>
       <div className="row">
-        <div className="field" style={{ flexGrow: 2 }}><label>Description</label><input value={line.description} required onChange={(e) => set({ description: e.target.value })} /></div>
+        <div className={ck('description')} style={{ flexGrow: 2 }}><label>Description</label><input value={line.description} required onChange={(e) => set({ description: e.target.value })} /></div>
         <div className="field"><label>Brand</label><input value={line.brand} onChange={(e) => set({ brand: e.target.value })} /></div>
         <div className="field"><label>Category</label>
           <select value={line.category} onChange={(e) => set({ category: e.target.value })}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
         </div>
       </div>
       <div className="row">
-        <div className="field"><label>Quantity (negative for returns)</label><input type="number" step="any" inputMode="decimal" value={line.quantity} required onChange={(e) => set({ quantity: e.target.value })} /></div>
-        <div className="field"><label>Unit</label><input value={line.unit} required onChange={(e) => set({ unit: e.target.value })} /></div>
-        <div className="field"><label>Unit price on document (AZN)</label><input type="number" step="any" min="0" inputMode="decimal" value={line.doc_unit_price} required onChange={(e) => set({ doc_unit_price: e.target.value })} /></div>
+        <div className={ck('quantity')}><label>Quantity (negative for returns)</label><input type="number" step="any" inputMode="decimal" value={line.quantity} required onChange={(e) => set({ quantity: e.target.value })} /></div>
+        <div className={ck('unit')}><label>Unit</label><input value={line.unit} required onChange={(e) => set({ unit: e.target.value })} /></div>
+        <div className={ck('doc_unit_price')}><label>Unit price on document (AZN)</label><input type="number" step="any" min="0" inputMode="decimal" value={line.doc_unit_price} required onChange={(e) => set({ doc_unit_price: e.target.value })} /></div>
         <div className="field"><label>VAT</label>
           <select value={line.vat_mode} onChange={(e) => set({ vat_mode: e.target.value as VatMode })}>{VAT_MODES.map((m) => <option key={m} value={m}>{m === 'No VAT' ? 'No VAT' : `VAT ${m.toLowerCase()}`}</option>)}</select>
         </div>

@@ -69,3 +69,14 @@ tfoot td { font-weight: bold; background: #f7f9fb; }
   .bottom-nav a.plus { font-size: 1.6rem; line-height: 1; padding-top: 6px; }
   .hide-mobile { display: none; }
 }
+/* fields filled automatically from a document: please check */
+.uncertain input, .uncertain select, input.uncertain, select.uncertain { background: #fff6c7; border-color: #e0b400; }
+.uncertain label::after { content: ' · check'; color: #9a7b00; font-weight: normal; font-size: .85em; }
+.upload-drop { border: 2px dashed #9fb6cc; border-radius: 12px; padding: 28px 16px; text-align: center; background: #f6f9fc; cursor: pointer; display: block; }
+.upload-drop strong { display: block; font-size: 1.1rem; margin-bottom: 4px; color: var(--blue, #13619b); }
+.progress { height: 10px; background: #e6edf3; border-radius: 6px; overflow: hidden; margin: 10px 0; }
+.progress > div { height: 100%; background: #13619b; transition: width .3s; }
+.doc-preview { max-width: 100%; max-height: 70vh; border: 1px solid var(--line); border-radius: 8px; display: block; }
+.confirm-grid { display: grid; grid-template-columns: 1fr; gap: 14px; }
+@media (min-width: 1100px) { .confirm-grid { grid-template-columns: minmax(320px, 40%) 1fr; } .confirm-grid .doc-side { position: sticky; top: 10px; align-self: start; } }
+.info { background: #eef5fb; color: #13466f; padding: 10px; border-radius: 8px; margin: 8px 0; }
