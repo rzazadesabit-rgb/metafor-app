@@ -1,6 +1,6 @@
 # Putting Metafor App online
 
-Two free accounts: **Supabase** (database, logins, document storage) and **Cloudflare Pages** (hosts the app). About 20 minutes. Do the steps in order.
+Two free accounts: **Supabase** (database, logins, document storage) and **Cloudflare** (hosts the app). About 20 minutes. Do the steps in order.
 
 ## 1. Supabase (database)
 
@@ -16,18 +16,18 @@ Two free accounts: **Supabase** (database, logins, document storage) and **Cloud
 5. **Authentication → Sign In / Providers**: turn **off** "Allow new users to sign up", so only people you add can get in.
 6. **Project Settings → API** (or "API Keys"): copy the **Project URL** and the **anon / publishable key**. You need both in step 2.
 
-## 2. Cloudflare Pages (hosting)
+## 2. Cloudflare (hosting)
 
 1. Go to <https://dash.cloudflare.com/sign-up> and create a free account.
-2. **Workers & Pages → Create → Pages → Connect to Git**, connect GitHub and pick the `metafor-app` repository.
-3. Build settings:
-   - Framework preset: **Vite** (or "None")
+2. **Workers & Pages → Create → Import a repository**, connect GitHub and pick the `metafor-app` repository.
+3. Settings:
+   - Project / Worker name: `metafor-app` (must match `name` in `wrangler.jsonc`)
    - Build command: `npm run build`
-   - Build output directory: `dist`
-   - Environment variables:
+   - Deploy command: `npx wrangler deploy`
+   - **Build variables** (under Advanced settings, or later in Settings → Build → Variables and secrets):
      - `VITE_SUPABASE_URL` = the Project URL from Supabase
-     - `VITE_SUPABASE_ANON_KEY` = the anon / publishable key from Supabase
-4. Click **Save and Deploy**. After a minute you get an address like `https://metafor-app.pages.dev`.
+     - `VITE_SUPABASE_ANON_KEY` = the anon / publishable key from Supabase (starts with `sb_publishable_` or `eyJ`)
+4. Click **Deploy**. After a minute you get an address like `https://metafor-app.<your-name>.workers.dev`.
 5. Back in Supabase: **Authentication → URL Configuration** → set **Site URL** to that address (needed for "Forgot password" emails).
 
 Every change pushed to GitHub is published automatically.
@@ -45,4 +45,4 @@ Fill `Metafor_Expense_Template.xlsx` (projects, suppliers, budget, purchases, pa
 ## Good to know about the free plans
 
 - Supabase free projects pause after about a week with no use; daily use by the team keeps it awake. A paused project keeps all data and can be restored from the dashboard. Upgrade to Supabase Pro when the app becomes business-critical.
-- Cloudflare Pages free plan allows 500 builds a month, far more than needed.
+- Cloudflare's free plan allows hundreds of builds a month, far more than needed.
