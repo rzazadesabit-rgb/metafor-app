@@ -71,7 +71,7 @@ tfoot td { font-weight: bold; background: #f7f9fb; }
 }
 /* fields filled automatically from a document: please check */
 .uncertain input, .uncertain select, input.uncertain, select.uncertain { background: #fff6c7; border-color: #e0b400; }
-.uncertain label::after { content: ' · check'; color: #9a7b00; font-weight: normal; font-size: .85em; }
+.uncertain label::after { content: ' · yoxlayın'; color: #9a7b00; font-weight: normal; font-size: .85em; }
 .upload-drop { border: 2px dashed #9fb6cc; border-radius: 12px; padding: 28px 16px; text-align: center; background: #f6f9fc; cursor: pointer; display: block; }
 .upload-drop strong { display: block; font-size: 1.1rem; margin-bottom: 4px; color: var(--blue, #13619b); }
 .progress { height: 10px; background: #e6edf3; border-radius: 6px; overflow: hidden; margin: 10px 0; }

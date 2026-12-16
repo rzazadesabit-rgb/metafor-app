@@ -13,6 +13,7 @@ export default function Home() {
   const [owedEmp, setOwedEmp] = useState(0)
   const [over, setOver] = useState<LineChecked[]>([])
   const [recent, setRecent] = useState<LineChecked[]>([])
+  const [drafts, setDrafts] = useState({ ready: 0, reading: 0 })
 
   useEffect(() => {
     const start = new Date(); start.setDate(1)
@@ -25,12 +26,21 @@ export default function Home() {
       .then(({ data }) => setOver((data as LineChecked[]) ?? []))
     supabase.from('purchase_lines_checked').select('*').order('created_at', { ascending: false }).limit(10)
       .then(({ data }) => setRecent((data as LineChecked[]) ?? []))
+    supabase.from('purchases').select('status').neq('status', 'confirmed')
+      .then(({ data }) => setDrafts({ ready: (data ?? []).filter((r) => r.status === 'review').length, reading: (data ?? []).filter((r) => r.status === 'reading').length }))
   }, [])
 
   return (
     <div>
       <h1>Salam{me?.full_name ? `, ${me.full_name}` : ''}</h1>
       <Link to="/purchases/new" className="btn big-btn" style={{ marginBottom: 14 }}>+ Alış qeyd et</Link>
+      {drafts.ready + drafts.reading > 0 && (
+        <Link to="/pending" className="info" style={{ display: 'block', marginBottom: 14 }}>
+          {drafts.ready > 0 && <><strong>{drafts.ready} sənəd</strong> oxunub və təsdiqinizi gözləyir. </>}
+          {drafts.reading > 0 && <>{drafts.reading} sənəd Claude tərəfindən oxunmağı gözləyir. </>}
+          Bax →
+        </Link>
+      )}
       <div className="stats">
         <div className="stat"><div className="muted">Bu ay xərclənib (ƏDV daxil)</div><div className="v">{azn(month)} AZN</div></div>
         <div className="stat"><div className="muted">Təchizatçılara borcumuz</div><div className="v">{azn(owedSup)} AZN</div></div>

@@ -17,6 +17,7 @@ import Approvals from './pages/Approvals'
 import Team from './pages/Team'
 import ImportData from './pages/ImportData'
 import More from './pages/More'
+import Pending from './pages/Pending'
 
 function Gate() {
   const { session, loading, me } = useData()
@@ -38,6 +39,7 @@ function Gate() {
         <Route path="projects" element={<Projects />} />
         <Route path="projects/:id" element={<ProjectDetail />} />
         <Route path="suppliers" element={<Suppliers />} />
+        <Route path="pending" element={<Pending />} />
         <Route path="approvals" element={<Approvals />} />
         <Route path="team" element={<Team />} />
         <Route path="import" element={<ImportData />} />

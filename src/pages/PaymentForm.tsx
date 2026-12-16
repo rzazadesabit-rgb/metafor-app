@@ -34,7 +34,7 @@ export default function PaymentForm() {
   const editing = !!id
 
   useEffect(() => {
-    supabase.from('purchases').select('id, purchase_no, supplier_id, purchase_date').order('purchase_date', { ascending: false }).limit(1000)
+    supabase.from('purchases').select('id, purchase_no, supplier_id, purchase_date').eq('status', 'confirmed').order('purchase_date', { ascending: false }).limit(1000)
       .then(({ data }) => setPurchases(data ?? []))
   }, [])
 

@@ -42,6 +42,7 @@ export default function PurchaseDetail() {
   useEffect(() => { load() }, [load])
 
   if (!p) return <p className="muted">Yüklənir…</p>
+  if (p.status !== 'confirmed') return <div className="info">{p.purchase_no} hələ təsdiqlənməyib. <Link to={`/purchases/new?draft=${p.id}`}>Yoxla və təsdiqlə</Link></div>
   const supplier = suppliers.find((s) => s.id === p.supplier_id)
   const by = profiles.find((x) => x.id === p.recorded_by)
   const total = lines.reduce((a, l) => a + Number(l.gross_total), 0)

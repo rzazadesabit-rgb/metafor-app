@@ -16,6 +16,15 @@ export interface BudgetItem {
 export interface Purchase {
   id: string; purchase_no: string; purchase_date: string; supplier_id: string | null; document_no: string | null
   note: string | null; recorded_by: string; created_at: string
+  status: 'reading' | 'review' | 'confirmed'; draft: ClaudeDraft | null; draft_project_id: string | null
+  ai_read_at: string | null; ai_error: string | null
+}
+// What the scheduled Claude task read from the uploaded documents (purchases.draft).
+export interface ClaudeDraft {
+  date?: string | null; document_no?: string | null; supplier_name?: string | null; supplier_vat_no?: string | null
+  vat_mode?: VatMode | null; vat_rate?: number | null; doc_total?: number | null; net_total?: number | null
+  paid_hint?: string | null; notes?: string | null; unsure_fields?: string[]
+  lines?: { description: string; brand: string | null; unit: string; quantity: number; unit_price: number; unsure?: boolean }[]
 }
 export interface LineChecked {
   id: string; purchase_id: string; project_id: string; budget_item_id: string | null; description: string

@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase'
 export default function More() {
   const { me, isAdmin } = useData()
   const links: [string, string][] = [
-    ['/balances', 'Balanslar'], ['/projects', 'Layihələr'], ['/suppliers', 'Təchizatçılar'], ['/approvals', 'Təsdiqlər'],
+    ['/balances', 'Balanslar'], ['/projects', 'Layihələr'], ['/suppliers', 'Təchizatçılar'], ['/pending', 'Təsdiq gözləyənlər'], ['/approvals', 'Dəyişiklik sorğuları'],
     ...(isAdmin ? ([['/team', 'Komanda'], ['/import', 'Exceldən idxal']] as [string, string][]) : []),
   ]
   return (

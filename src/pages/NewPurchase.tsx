@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../lib/data'
 import { supabase } from '../lib/supabase'
 import { today, azn } from '../lib/format'
 import { round2 } from '../lib/vat'
-import { VAT_MODES, type VatMode } from '../lib/types'
+import { VAT_MODES, type ClaudeDraft, type VatMode } from '../lib/types'
 import SupplierPicker from '../components/SupplierPicker'
 import LineEditor, { draftToRow, emptyLine, lineCalc, type LineDraft } from '../components/LineEditor'
 import { uploadDocuments } from '../lib/upload'
@@ -18,8 +18,14 @@ type HeadField = 'date' | 'docNo' | 'supplier' | 'vat'
 type PaidHow = 'unpaid' | 'Cash' | 'Bank transfer' | 'Employee own money' | 'Deposit'
 
 export default function NewPurchase() {
-  const { projects, budget, me, profiles, suppliers } = useData()
+  const { projects, budget, me, profiles, suppliers, reload } = useData()
   const nav = useNavigate()
+  const [sp] = useSearchParams()
+  const draftId = sp.get('draft')
+  const [draftDocs, setDraftDocs] = useState<{ id: string; storage_path: string; file_name: string; url: string }[]>([])
+  const [draftNo, setDraftNo] = useState('')
+  const [draftInfo, setDraftInfo] = useState<{ supplierName: string | null; vatNo: string | null; notes: string | null; paidHint: string | null; error: string | null; total: number | null } | null>(null)
+  const [draftLoaded, setDraftLoaded] = useState(false)
   const [step, setStep] = useState<Step>('upload')
   const [projectId, setProjectId] = useState('')
   const [progress, setProgress] = useState<{ msg: string; pct: number }>({ msg: '', pct: 0 })
@@ -56,6 +62,75 @@ export default function NewPurchase() {
     const u = URL.createObjectURL(files[0]); setPreviewUrl(u)
     return () => URL.revokeObjectURL(u)
   }, [files])
+
+  // Opening a purchase that Claude read (or is still waiting to be read): fill the form from purchases.draft.
+  useEffect(() => {
+    if (!draftId || draftLoaded || !suppliers.length && !projects.length) return
+    setDraftLoaded(true)
+    ;(async () => {
+      const { data: p, error: e } = await supabase.from('purchases').select('*, documents(id, storage_path, file_name)').eq('id', draftId).maybeSingle()
+      if (e || !p) { setError(e ? azError(e) : 'Bu qaralama tapılmadı.'); setStep('confirm'); return }
+      if (p.status === 'confirmed') { nav(`/purchases/${p.id}`, { replace: true }); return }
+      setDraftNo(p.purchase_no)
+      const docs = await Promise.all((p.documents ?? []).map(async (d: { id: string; storage_path: string; file_name: string }) => {
+        const { data } = await supabase.storage.from('documents').createSignedUrl(d.storage_path, 3600)
+        return { ...d, url: data?.signedUrl ?? '' }
+      }))
+      setDraftDocs(docs)
+      const pid = p.draft_project_id ?? ''
+      setProjectId(pid)
+      const d: ClaudeDraft = p.draft ?? {}
+      const unsure = new Set(d.unsure_fields ?? [])
+      const ck: Partial<Record<HeadField, true>> = {}
+      if (d.date) { setDate(d.date); if (unsure.has('date')) ck.date = true }
+      if (d.document_no) { setDocNo(d.document_no); if (unsure.has('document_no')) ck.docNo = true }
+      const vat: VatMode = d.vat_mode ?? 'Excluded'
+      setDefaultVat(vat); if (!d.vat_mode || unsure.has('vat_mode')) ck.vat = true
+      const vatNo = d.supplier_vat_no?.replace(/\D/g, '') || null
+      const sup = matchSupplier({ docNo: null, date: null, vatNo, vatMode: null, docTotal: null, lines: [], headLines: [] }, d.supplier_name ?? '', suppliers)
+      if (sup) { setSupplierId(sup.id); if (!sup.sure) ck.supplier = true }
+      setCheck(ck)
+      setDraftInfo({ supplierName: d.supplier_name ?? null, vatNo, notes: d.notes ?? null, paidHint: d.paid_hint ?? null, error: p.ai_error, total: d.doc_total ?? null })
+      const items = budget.filter((b) => b.project_id === pid)
+      const rate = d.vat_rate != null ? String(d.vat_rate > 1 ? d.vat_rate : d.vat_rate * 100) : null
+      setLines(d.lines?.length ? d.lines.map((l) => {
+        const bi = pid ? matchBudget(l.description, items) : null
+        const c: LineDraft['check'] = {}
+        if (l.unsure) { c.description = true; c.quantity = true; c.doc_unit_price = true; c.unit = true }
+        if (bi) c.budget_item_id = true
+        const base = emptyLine(pid, vat)
+        return { ...base, description: l.description, brand: l.brand ?? '', unit: l.unit || base.unit, vat_rate: rate ?? base.vat_rate,
+          quantity: String(l.quantity), doc_unit_price: String(l.unit_price), budget_item_id: bi?.id ?? '', check: c }
+      }) : [emptyLine(pid, vat)])
+      setStep('confirm')
+    })()
+  }, [draftId, draftLoaded, suppliers, projects, budget, nav])
+
+  // Upload only: Claude reads the document later and someone confirms it on the "Təsdiq gözləyənlər" page.
+  async function sendToClaude(picked: File[]) {
+    if (!picked.length) return
+    setError('')
+    const proj = projects.find((x) => x.id === projectId)
+    if (!proj) { setError('Əvvəlcə layihəni seçin.'); return }
+    setBusy(true)
+    try {
+      const { data: p, error: e1 } = await supabase.from('purchases')
+        .insert({ status: 'reading', draft_project_id: proj.id, purchase_date: today() }).select().single()
+      if (e1) throw e1
+      const problems = await uploadDocuments(picked, proj.code, proj.id, p.id, p.purchase_no)
+      if (problems.length === picked.length) { await supabase.from('purchases').delete().eq('id', p.id); throw new Error(problems.join(' · ')) }
+      nav('/pending', { state: { sent: `${p.purchase_no}: sənəd göndərildi. Claude oxuyandan sonra burada "Yoxla və təsdiqlə" düyməsi çıxacaq.${problems.length ? ' Bəzi fayllar yüklənmədi: ' + problems.join(' · ') : ''}` } })
+    } catch (err) {
+      setError(azError(err)); setBusy(false)
+    }
+  }
+
+  async function addSupplierFromDraft() {
+    if (!draftInfo?.supplierName) return
+    const { data, error: e } = await supabase.from('suppliers').insert({ name: draftInfo.supplierName, vat_no: draftInfo.vatNo }).select().single()
+    if (e) { setError(azError(e)); return }
+    await reload(); setSupplierId(data.id); unflag('supplier')
+  }
 
   async function startReading(picked: File[]) {
     if (!picked.length) return
@@ -124,12 +199,24 @@ export default function NewPurchase() {
     if (paidHow !== 'unpaid' && !(amount > 0)) { setError('Ödənilən məbləği daxil edin.'); return }
     setBusy(true)
     try {
-      const { data: p, error: e1 } = await supabase.from('purchases')
-        .insert({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null })
-        .select().single()
-      if (e1) throw e1
-      const { error: e2 } = await supabase.from('purchase_lines').insert(lines.map((l) => ({ ...draftToRow(l), purchase_id: p.id })))
-      if (e2) { await supabase.from('purchases').delete().eq('id', p.id); throw e2 }
+      let p: { id: string; purchase_no: string }
+      if (draftId) {
+        const { data: ins, error: e2 } = await supabase.from('purchase_lines').insert(lines.map((l) => ({ ...draftToRow(l), purchase_id: draftId }))).select('id')
+        if (e2) throw e2
+        const { data: up, error: e1 } = await supabase.from('purchases')
+          .update({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, status: 'confirmed' })
+          .eq('id', draftId).neq('status', 'confirmed').select().single()
+        if (e1 || !up) { await supabase.from('purchase_lines').delete().in('id', (ins ?? []).map((x) => x.id)); throw e1 ?? new Error('Bu alış artıq təsdiqlənib.') }
+        p = up
+      } else {
+        const { data: created, error: e1 } = await supabase.from('purchases')
+          .insert({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null })
+          .select().single()
+        if (e1) throw e1
+        const { error: e2 } = await supabase.from('purchase_lines').insert(lines.map((l) => ({ ...draftToRow(l), purchase_id: created.id })))
+        if (e2) { await supabase.from('purchases').delete().eq('id', created.id); throw e2 }
+        p = created
+      }
       const problems: string[] = []
       if (files.length) {
         const proj = projects.find((x) => x.id === lines[0].project_id)!
@@ -154,6 +241,8 @@ export default function NewPurchase() {
 
   const activeProjects = projects.filter((p) => p.status !== 'Completed')
 
+  if (draftId && step !== 'confirm') return <p className="muted">Yüklənir…</p>
+
   if (step === 'upload') return (
     <div>
       <h1>Yeni alış</h1>
@@ -165,15 +254,26 @@ export default function NewPurchase() {
           </select>
           <div className="muted">Bütün mallar üçün istifadə olunur və malları layihə büdcəsi ilə tutuşdurmağa kömək edir. Sonra hər mal üçün ayrıca dəyişə bilərsiniz.</div>
         </div>
+        {error && <div className="error">{error}</div>}
+        <h2 style={{ marginTop: 6 }}>🤖 Sənədi yükləyin, Claude oxusun</h2>
+        <p className="muted" style={{ marginTop: 0 }}>Heç nə doldurmağa ehtiyac yoxdur. Claude sənədi yarım saat ərzində oxuyur, sonra siz və ya başqası "Təsdiq gözləyənlər" səhifəsində yoxlayıb təsdiqləyir.</p>
         <label className="upload-drop">
           <strong>📷 Fakturanın şəklini çəkin</strong>
-          <span className="muted">App onu telefonunuzda oxuyur və yoxlamanız üçün məlumatları doldurur.</span>
-          <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }}
-            onChange={(e) => startReading(Array.from(e.target.files ?? []))} />
+          <span className="muted">{busy ? 'Göndərilir…' : 'Şəkil serverə yüklənir və Claude-a göndərilir.'}</span>
+          <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} disabled={busy}
+            onChange={(e) => sendToClaude(Array.from(e.target.files ?? []))} />
         </label>
         <label className="upload-drop" style={{ marginTop: 10 }}>
           <strong>📄 Şəkil və ya PDF seçin</strong>
           <span className="muted">Telefonunuzdan və ya kompüterinizdən. Bir neçə səhifə seçə bilərsiniz.</span>
+          <input type="file" accept="image/*,application/pdf" multiple style={{ display: 'none' }} disabled={busy}
+            onChange={(e) => sendToClaude(Array.from(e.target.files ?? []))} />
+        </label>
+      </div>
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>⚡ Dərhal özüm doldurum</h2>
+        <p className="muted" style={{ marginTop: 0 }}>App sənədi telefonda dərhal oxumağa çalışır (daha az dəqiqdir), siz yoxlayıb yadda saxlayırsınız.</p>
+        <label className="btn secondary" style={{ display: 'inline-block', marginBottom: 8 }}>Şəkil və ya PDF seçin
           <input type="file" accept="image/*,application/pdf" multiple style={{ display: 'none' }}
             onChange={(e) => startReading(Array.from(e.target.files ?? []))} />
         </label>
@@ -193,13 +293,17 @@ export default function NewPurchase() {
     </div>
   )
 
-  const isPdf = files[0] && (files[0].type === 'application/pdf' || /\.pdf$/i.test(files[0].name))
-  const docSide = files.length > 0 && (
+  const firstName = files[0]?.name ?? draftDocs[0]?.file_name ?? ''
+  const isPdf = (files[0] && files[0].type === 'application/pdf') || /\.pdf$/i.test(firstName)
+  const shownUrl = files.length ? previewUrl : draftDocs[0]?.url ?? ''
+  const docCount = files.length + draftDocs.length
+  const docSide = docCount > 0 && (
     <div className="doc-side card">
       <strong>Sənəd</strong>
       {isPdf
-        ? <object data={previewUrl} type="application/pdf" className="doc-preview" style={{ width: '100%', height: '70vh' }}><a href={previewUrl} target="_blank" rel="noreferrer">PDF-i aç</a></object>
-        : <a href={previewUrl} target="_blank" rel="noreferrer"><img src={previewUrl} className="doc-preview" alt="Yüklənmiş sənəd" /></a>}
+        ? <object data={shownUrl} type="application/pdf" className="doc-preview" style={{ width: '100%', height: '70vh' }}><a href={shownUrl} target="_blank" rel="noreferrer">PDF-i aç</a></object>
+        : <a href={shownUrl} target="_blank" rel="noreferrer"><img src={shownUrl} className="doc-preview" alt="Yüklənmiş sənəd" /></a>}
+      {draftDocs.slice(files.length ? 0 : 1).map((d) => <div key={d.id}><a href={d.url} target="_blank" rel="noreferrer">📄 {d.file_name}</a></div>)}
       {files.length > 1 && <div className="muted">+ {files.length - 1} fayl daha</div>}
     </div>
   )
@@ -209,7 +313,22 @@ export default function NewPurchase() {
     <div className="confirm-grid">
     {docSide}
     <form onSubmit={save} style={{ minWidth: 0 }}>
-      <h1>{parsed ? 'Yoxlayın və təsdiqləyin' : 'Yeni alış'}</h1>
+      <h1>{parsed || draftId ? 'Yoxlayın və təsdiqləyin' : 'Yeni alış'}{draftNo ? ` · ${draftNo}` : ''}</h1>
+      {draftId && draftInfo && (
+        <div className="info">
+          {draftInfo.error ? <>Claude bu sənədi oxuya bilmədi ({draftInfo.error}). Zəhmət olmasa məlumatları əl ilə doldurun.</>
+            : lines.some((l) => l.description) ? <>Bu məlumatları <strong>Claude</strong> sənəddən oxuyub. Sənədlə tutuşdurun, lazım olsa düzəldin və təsdiqləyin. <span style={{ background: '#fff6c7', padding: '0 4px' }}>Sarı</span> sahələrdə Claude əmin deyil.</>
+            : <>Claude hələ bu sənədi oxumayıb. Gözləmədən özünüz doldura bilərsiniz.</>}
+          {draftInfo.notes && <div style={{ marginTop: 6 }}>Claude-un qeydi: {draftInfo.notes}</div>}
+          {draftInfo.paidHint && <div style={{ marginTop: 6 }}>Ödənişlə bağlı sənəddə: {draftInfo.paidHint}</div>}
+          {draftInfo.total != null && (
+            <div style={{ marginTop: 6 }}>
+              Sənəddəki cəm: <strong>{azn(draftInfo.total)} AZN</strong> · aşağıdakı malların cəmi: <strong>{azn(totals.gross)} AZN</strong>
+              {Math.abs(draftInfo.total - totals.gross) <= 0.05 ? ' ✓' : Math.abs(draftInfo.total - totals.net) <= 0.05 ? ' (ƏDV-siz cəmlə üst-üstə düşür: ƏDV ayarını yoxlayın)' : ' (fərqlidir: yoxlayın)'}
+            </div>
+          )}
+        </div>
+      )}
       {error && <div className="error">{error}</div>}
       {parsed && (
         <div className="info">
@@ -231,6 +350,7 @@ export default function NewPurchase() {
           <div className={check.docNo ? 'field uncertain' : 'field'}><label>Faktura / qəbz nömrəsi</label><input value={docNo} onChange={(e) => { setDocNo(e.target.value); unflag('docNo') }} /></div>
         </div>
         <div className={check.supplier ? 'field uncertain' : 'field'}><label>Təchizatçı</label><SupplierPicker value={supplierId} onChange={(id) => { setSupplierId(id); unflag('supplier') }} required />
+          {draftId && !supplierId && draftInfo?.supplierName && <div className="muted">Claude təchizatçını belə oxudu: <strong>{draftInfo.supplierName}</strong>{draftInfo.vatNo ? ` (VÖEN ${draftInfo.vatNo})` : ''}. Siyahıda yoxdursa: <a href="#" onClick={(e) => { e.preventDefault(); addSupplierFromDraft() }}>bu adla əlavə et</a></div>}
           {supplierHint && <div className="muted">Təchizatçı tanınmadı{parsed.vatNo ? ` (VÖEN ${parsed.vatNo})` : ''}. Sənədin yuxarısı: “{parsed.headLines.slice(0, 3).join(' · ')}”. Siyahıdan seçin və ya + Yeni basın.</div>}
         </div>
         <div className="field">
@@ -270,7 +390,7 @@ export default function NewPurchase() {
             <option value="">Kim ödəyib?</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></div>}
         </div>
         <div className="field"><label>Qeyd</label><textarea value={note} onChange={(e) => setNote(e.target.value)} /></div>
-        <button disabled={busy} className="big-btn" style={{ width: '100%' }}>{busy ? 'Yadda saxlanılır…' : 'Təsdiqlə və alışı yadda saxla'}</button>
+        <button disabled={busy} className="big-btn" style={{ width: '100%' }}>{busy ? 'Yadda saxlanılır…' : draftId ? 'Təsdiqlə' : 'Təsdiqlə və alışı yadda saxla'}</button>
       </div>
     </form>
     </div>
