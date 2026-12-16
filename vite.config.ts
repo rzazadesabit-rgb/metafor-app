@@ -7,7 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['logo.svg', 'favicon.png', 'apple-touch-icon.png'],
+      includeAssets: ['logo.svg', 'favicon.png', 'apple-touch-icon.png', 'push-sw.js'],
       manifest: {
         name: 'Metafor',
         short_name: 'Metafor',
@@ -22,7 +22,7 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { navigateFallback: '/index.html', globIgnores: ['**/exceljs*', '**/ocr/**', '**/pdf.worker*', '**/tesseract*'], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
+      workbox: { importScripts: ['push-sw.js'], navigateFallback: '/index.html', globIgnores: ['**/exceljs*', '**/ocr/**', '**/pdf.worker*', '**/tesseract*'], maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
     }),
   ],
 })

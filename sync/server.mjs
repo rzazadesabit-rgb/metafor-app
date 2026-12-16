@@ -1,89 +1,30 @@
-// Metafor -> Dropbox sync.
-// Every minute: find documents not yet copied, download them from Supabase storage and
-// upload them to Dropbox twice:
-//   1. <DROPBOX_PROJECTS_ROOT>/<project code> - <project name>/<date>_<supplier>_<doc no>.<ext>
-//   2. <DROPBOX_INBOX>/<same file name>   (the price-database app picks it up from there)
-// Also serves a one-time "Connect Dropbox" page (OAuth, offline access).
+// Metafor server (Coolify app "metafor-dropbox-sync").
+// - every minute: copies confirmed documents to Dropbox (project folder + price-database inbox)
+// - Claude reading API for the scheduled Claude task (invoices and BOQs)
+// - nightly backup to Dropbox, push notifications for over-budget purchases
+// - admin actions (invite employees), and applies new database changes on start
 //
 // Env: SUPABASE_URL, SUPABASE_SERVICE_KEY, DROPBOX_APP_KEY, DROPBOX_APP_SECRET, PUBLIC_URL,
-//      SETUP_KEY (protects the connect page), DROPBOX_PROJECTS_ROOT, DROPBOX_INBOX,
-//      optional DROPBOX_API / DROPBOX_CONTENT / DROPBOX_AUTH (base URLs, for tests), INTERVAL_SECONDS.
+//      SETUP_KEY (protects the connect page), DROPBOX_PROJECTS_ROOT, DROPBOX_INBOX, CLAUDE_KEY, APP_URL,
+//      optional DROPBOX_API / DROPBOX_CONTENT / DROPBOX_AUTH (base URLs, for tests), INTERVAL_SECONDS,
+//      BACKUP_DIR, BACKUP_HOUR, BACKUP_KEEP_DAYS, NO_TIMERS=1 (tests).
 import http from 'node:http'
+import { env, SB, APP_KEY, APP_SECRET, API, AUTH, log, sb, getSecret, setSecret, accessToken, resetDropboxToken,
+  dropboxUpload, storageGet, cors, json, readBody, clean, userFromRequest } from './common.mjs'
+import { runMigrations } from './migrate.mjs'
+import { backupTick } from './backup.mjs'
+import { vapid, overBudgetTick, notify } from './push.mjs'
+import { adminApi } from './admin.mjs'
 
-const env = (k, d) => process.env[k] ?? d
-const SB = env('SUPABASE_URL', '').replace(/\/$/, '')
-const KEY = env('SUPABASE_SERVICE_KEY', '')
-const APP_KEY = env('DROPBOX_APP_KEY', '')
-const APP_SECRET = env('DROPBOX_APP_SECRET', '')
 const PUBLIC_URL = env('PUBLIC_URL', '').replace(/\/$/, '')
 const SETUP_KEY = env('SETUP_KEY', '')
 const ROOT = env('DROPBOX_PROJECTS_ROOT', '/Fiyatlar/Metafor Layihələr').replace(/\/$/, '')
 const INBOX = env('DROPBOX_INBOX', '/Fiyatlar/Claude Qiymət bazası/Gelen_teklifler').replace(/\/$/, '')
-const API = env('DROPBOX_API', 'https://api.dropboxapi.com')
-const CONTENT = env('DROPBOX_CONTENT', 'https://content.dropboxapi.com')
-const AUTH = env('DROPBOX_AUTH', 'https://www.dropbox.com')
 const INTERVAL = Number(env('INTERVAL_SECONDS', '60')) * 1000
 const MAX_ATTEMPTS = 5
 const CLAUDE_KEY = env('CLAUDE_KEY', '')
 
-const log = (...a) => console.log(new Date().toISOString(), ...a)
-const sbHeaders = { apikey: KEY, Authorization: `Bearer ${KEY}` }
-
-async function sb(path, init = {}) {
-  const r = await fetch(`${SB}/rest/v1/${path}`, { ...init, headers: { ...sbHeaders, 'Content-Type': 'application/json', ...(init.headers || {}) } })
-  if (!r.ok) throw new Error(`supabase ${r.status}: ${(await r.text()).slice(0, 300)}`)
-  const t = await r.text()
-  return t ? JSON.parse(t) : null
-}
-
-async function getSecret(key) {
-  const rows = await sb(`app_secrets?key=eq.${encodeURIComponent(key)}&select=value`)
-  return rows[0]?.value ?? null
-}
-async function setSecret(key, value) {
-  await sb('app_secrets?on_conflict=key', {
-    method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
-    body: JSON.stringify({ key, value, updated_at: new Date().toISOString() }),
-  })
-}
-
-// ---------------------------------------------------------------- Dropbox
-let access = { token: null, until: 0 }
-async function accessToken() {
-  if (access.token && Date.now() < access.until) return access.token
-  const refresh = await getSecret('dropbox_refresh_token')
-  if (!refresh) return null
-  const r = await fetch(`${API}/oauth2/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: refresh, client_id: APP_KEY, client_secret: APP_SECRET }),
-  })
-  if (!r.ok) throw new Error(`dropbox token ${r.status}: ${(await r.text()).slice(0, 200)}`)
-  const j = await r.json()
-  access = { token: j.access_token, until: Date.now() + (j.expires_in - 300) * 1000 }
-  return access.token
-}
-
-// HTTP headers must be ASCII: escape everything else as \uXXXX (Dropbox's documented rule)
-const headerJson = (o) => JSON.stringify(o).replace(/[\u007f-￿]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))
-
-async function dropboxUpload(path, bytes) {
-  const token = await accessToken()
-  const r = await fetch(`${CONTENT}/2/files/upload`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/octet-stream',
-      'Dropbox-API-Arg': headerJson({ path, mode: 'add', autorename: true, mute: true }),
-    },
-    body: bytes,
-  })
-  if (!r.ok) throw new Error(`dropbox upload ${r.status}: ${(await r.text()).slice(0, 300)}`)
-  return (await r.json()).path_display
-}
-
 // ---------------------------------------------------------------- naming
-const clean = (s) => String(s ?? '').normalize('NFC').replace(/[\\/:*?"<>|#%\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim()
 export function names(doc) {
   const p = doc.purchases || {}
   const date = p.purchase_date || String(doc.created_at).slice(0, 10)
@@ -105,9 +46,7 @@ export async function syncOnce() {
       '&purchases.status=eq.confirmed&select=id,storage_path,file_name,created_at,dropbox_attempts,projects(code,name),purchases!inner(purchase_no,purchase_date,document_no,status,suppliers(name))')
     for (const d of docs) {
       try {
-        const r = await fetch(`${SB}/storage/v1/object/documents/${d.storage_path.split('/').map(encodeURIComponent).join('/')}`, { headers: sbHeaders })
-        if (!r.ok) throw new Error(`storage ${r.status}`)
-        const bytes = new Uint8Array(await r.arrayBuffer())
+        const { bytes } = await storageGet('documents', d.storage_path)
         const { projectPath, inboxPath } = names(d)
         const saved = await dropboxUpload(projectPath, bytes)
         await dropboxUpload(inboxPath, bytes)
@@ -124,9 +63,9 @@ export async function syncOnce() {
 // ---------------------------------------------------------------- Claude reading API
 // Used by the scheduled Claude task: list purchases waiting to be read, download their files,
 // and post back what Claude read. Protected by the CLAUDE_KEY header.
-const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)) }
-const readBody = (req) => new Promise((ok, bad) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 2e6) req.destroy() }); req.on('end', () => ok(b)); req.on('error', bad) })
 const num = (v) => { if (v == null || v === '') return null; const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function cleanDraft(d) {
   const str = (v, n = 300) => (v == null ? null : String(v).trim().slice(0, n) || null)
@@ -135,6 +74,7 @@ export function cleanDraft(d) {
   const lines = (Array.isArray(d?.lines) ? d.lines : []).slice(0, 200).map((l) => ({
     description: str(l?.description, 300) ?? '', brand: str(l?.brand, 100), unit: str(l?.unit, 20) ?? 'ədəd',
     quantity: num(l?.quantity) ?? 0, unit_price: num(l?.unit_price) ?? 0, unsure: !!l?.unsure,
+    budget_item_id: UUID.test(String(l?.budget_item_id ?? '')) ? String(l.budget_item_id) : null,
   })).filter((l) => l.description)
   return {
     date, document_no: str(d?.document_no, 60), supplier_name: str(d?.supplier_name, 150), supplier_vat_no: str(d?.supplier_vat_no, 20),
@@ -149,9 +89,14 @@ async function claudeApi(req, res, url) {
     const rows = await sb('purchases?status=eq.reading&order=created_at.asc&limit=20' +
       '&select=id,purchase_no,created_at,draft_project_id,projects:draft_project_id(code,name),documents(id,file_name)')
     const suppliers = await sb('suppliers?select=name,vat_no&order=name')
+    const pids = [...new Set(rows.map((p) => p.draft_project_id).filter(Boolean))]
+    const budget = pids.length ? await sb(`budget_items?project_id=in.(${pids.join(',')})&select=id,project_id,item_code,description,unit,unit_price,brand&order=item_code`) : []
+    const boqs = await sb('boq_imports?status=eq.reading&order=created_at.asc&limit=5&select=id,file_name,projects(code,name)').catch(() => [])
     return json(res, 200, {
       purchases: rows.map((p) => ({ purchase_id: p.id, purchase_no: p.purchase_no, project: p.projects ? `${p.projects.code} - ${p.projects.name}` : null,
-        files: (p.documents || []).map((d) => ({ name: d.file_name, url: `${PUBLIC_URL}/claude/file/${d.id}` })) })),
+        files: (p.documents || []).map((d) => ({ name: d.file_name, url: `${PUBLIC_URL}/claude/file/${d.id}` })),
+        budget_items: budget.filter((b) => b.project_id === p.draft_project_id).map(({ project_id, ...b }) => b) })),
+      boqs: boqs.map((b) => ({ boq_id: b.id, project: b.projects ? `${b.projects.code} - ${b.projects.name}` : null, file: { name: b.file_name, url: `${PUBLIC_URL}/claude/boq-file/${b.id}` } })),
       known_suppliers: suppliers,
     })
   }
@@ -159,10 +104,23 @@ async function claudeApi(req, res, url) {
   if (req.method === 'GET' && fm) {
     const [d] = await sb(`documents?id=eq.${fm[1]}&select=storage_path,file_name`)
     if (!d) return json(res, 404, { error: 'not found' })
-    const r = await fetch(`${SB}/storage/v1/object/documents/${d.storage_path.split('/').map(encodeURIComponent).join('/')}`, { headers: sbHeaders })
-    if (!r.ok) return json(res, 502, { error: `storage ${r.status}` })
-    res.writeHead(200, { 'Content-Type': r.headers.get('content-type') || 'application/octet-stream' })
-    res.end(Buffer.from(await r.arrayBuffer())); return
+    return sendFile(res, d.storage_path)
+  }
+  const bm = url.pathname.match(/^\/claude\/boq-file\/([0-9a-f-]{36})$/)
+  if (req.method === 'GET' && bm) {
+    const [b] = await sb(`boq_imports?id=eq.${bm[1]}&select=storage_path`)
+    if (!b) return json(res, 404, { error: 'not found' })
+    return sendFile(res, b.storage_path)
+  }
+  if (req.method === 'POST' && url.pathname === '/claude/boq-result') {
+    let body; try { body = JSON.parse(await readBody(req)) } catch { return json(res, 400, { error: 'invalid json' }) }
+    if (!UUID.test(String(body.boq_id))) return json(res, 400, { error: 'boq_id required' })
+    const items = cleanBoq(body.items)
+    const patch = { status: 'review', ai_read_at: new Date().toISOString(), ai_error: body.error ? String(body.error).slice(0, 500) : null, draft: { items, notes: body.notes ? String(body.notes).slice(0, 1000) : null } }
+    const out = await sb(`boq_imports?id=eq.${body.boq_id}&status=eq.reading`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(patch) })
+    if (!out?.length) return json(res, 409, { error: 'not waiting to be read' })
+    log('claude read boq', out[0].file_name, items.length, 'items')
+    return json(res, 200, { ok: true, items: items.length })
   }
   if (req.method === 'POST' && url.pathname === '/claude/result') {
     let body; try { body = JSON.parse(await readBody(req)) } catch { return json(res, 400, { error: 'invalid json' }) }
@@ -170,12 +128,33 @@ async function claudeApi(req, res, url) {
     const patch = body.error
       ? { status: 'review', ai_error: String(body.error).slice(0, 500), ai_read_at: new Date().toISOString(), draft: { lines: [] } }
       : { status: 'review', ai_error: null, ai_read_at: new Date().toISOString(), draft: cleanDraft(body.draft) }
+    if (!body.error && patch.draft.lines.some((l) => l.budget_item_id)) {
+      const [p] = await sb(`purchases?id=eq.${body.purchase_id}&select=draft_project_id`)
+      const ok = new Set(p?.draft_project_id ? (await sb(`budget_items?project_id=eq.${p.draft_project_id}&select=id`)).map((b) => b.id) : [])
+      for (const l of patch.draft.lines) if (l.budget_item_id && !ok.has(l.budget_item_id)) l.budget_item_id = null
+    }
     const out = await sb(`purchases?id=eq.${body.purchase_id}&status=eq.reading`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify(patch) })
     if (!out?.length) return json(res, 409, { error: 'not waiting to be read' })
     log('claude read', out[0].purchase_no, body.error ? `error: ${body.error}` : `${patch.draft.lines.length} lines`)
     return json(res, 200, { ok: true, purchase_no: out[0].purchase_no, lines: patch.draft.lines.length })
   }
   return json(res, 404, { error: 'not found' })
+}
+
+async function sendFile(res, path) {
+  try {
+    const { bytes, type } = await storageGet('documents', path)
+    res.writeHead(200, { 'Content-Type': type }); res.end(Buffer.from(bytes))
+  } catch (e) { json(res, 502, { error: e.message }) }
+}
+
+export function cleanBoq(items) {
+  const str = (v, n) => (v == null ? null : String(v).replace(/\s+/g, ' ').trim().slice(0, n) || null)
+  return (Array.isArray(items) ? items : []).slice(0, 3000).map((it, i) => ({
+    code: str(it?.code, 40) ?? `B-${String(i + 1).padStart(3, '0')}`, description: str(it?.description, 500) ?? '',
+    unit: str(it?.unit, 20) ?? 'ədəd', quantity: num(it?.quantity) ?? 0, brand: str(it?.brand, 200), section: str(it?.section, 200),
+    material_price: num(it?.material_price), labour_price: num(it?.labour_price), unit_price: num(it?.unit_price),
+  })).filter((it) => it.description)
 }
 
 // ---------------------------------------------------------------- connect page
@@ -186,7 +165,17 @@ const html = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'text/
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
   try {
+    cors(req, res)
+    if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return }
     if (url.pathname === '/health') { res.end('ok'); return }
+    if (url.pathname.startsWith('/admin/')) return await adminApi(req, res, url)
+    if (url.pathname === '/push/key') return json(res, 200, { key: (await vapid()).publicKey })
+    if (url.pathname === '/push/test' && req.method === 'POST') {
+      const me = await userFromRequest(req)
+      if (!me) return json(res, 401, { error: 'Yenidən daxil olun.' })
+      const n = await notify({ title: 'Metafor', body: 'Bildirişlər işləyir ✓', url: `${env('APP_URL', 'https://app.metafor.az')}/` }, { userIds: [me.id] })
+      return json(res, 200, { sent: n })
+    }
     if (url.pathname.startsWith('/claude/')) return claudeApi(req, res, url)
     if (url.pathname === '/' || url.pathname === '/dropbox/connect') {
       const connected = !!(await getSecret('dropbox_refresh_token'))
@@ -209,15 +198,24 @@ const server = http.createServer(async (req, res) => {
       const j = await r.json()
       if (!j.refresh_token) return html(res, 400, '<h2>Qoşulmadı</h2><p>Dropbox uzunmüddətli icazə vermədi.</p>')
       await setSecret('dropbox_refresh_token', j.refresh_token)
-      access = { token: null, until: 0 }
+      resetDropboxToken()
       setTimeout(syncOnce, 1000)
       return html(res, 200, '<h2>✅ Dropbox qoşuldu</h2><p>Bu səhifəni bağlaya bilərsiniz. Sənədlər bir dəqiqə ərzində Dropbox-da görünməyə başlayacaq.</p>')
     }
     res.writeHead(404); res.end()
-  } catch (e) { log('http error', e.message); html(res, 500, '<h2>Xəta baş verdi</h2>') }
+  } catch (e) { log('http error', e.message); if (!res.headersSent) json(res, 500, { error: 'Xəta baş verdi' }) }
 })
 
 if (process.env.NO_SERVER !== '1') {
   server.listen(Number(env('PORT', '3000')), () => log('listening', env('PORT', '3000')))
-  setInterval(syncOnce, INTERVAL); setTimeout(syncOnce, 5000)
+  if (process.env.NO_TIMERS !== '1') {
+    setInterval(syncOnce, INTERVAL); setTimeout(syncOnce, 5000)
+    const safe = (name, f) => () => f().catch((e) => log(name, 'error', e.message))
+    setTimeout(safe('migrations', runMigrations), 2000)
+    setInterval(safe('migrations', runMigrations), 10 * 60e3)
+    setInterval(safe('backup', () => backupTick(async (r) => {
+      if (!r.ok) { const admins = (await sb('profiles?role=eq.admin&active=is.true&select=id')).map((a) => a.id); await notify({ title: 'Metafor: ehtiyat nüsxə alınmadı', body: r.error, url: `${env('APP_URL', 'https://app.metafor.az')}/` }, { userIds: admins }).catch(() => {}) }
+    })), 60e3)
+    setInterval(safe('push', overBudgetTick), 60e3); setTimeout(safe('push', overBudgetTick), 15e3)
+  }
 }

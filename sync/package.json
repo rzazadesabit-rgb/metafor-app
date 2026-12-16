@@ -1,1 +1,1 @@
-{ "name": "metafor-dropbox-sync", "private": true, "type": "module", "scripts": { "start": "node server.mjs" } }
+{"name":"metafor-dropbox-sync","private":true,"type":"module","scripts":{"start":"node server.mjs"},"dependencies":{"web-push":"^4.0.0"}}

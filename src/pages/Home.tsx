@@ -1,4 +1,7 @@
 import Avatar from '../components/Avatar'
+import PushToggle from '../components/PushToggle'
+import { backupProblem, useBackup } from '../components/BackupStatus'
+import type { PushState } from '../lib/push'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -9,7 +12,10 @@ import { az } from '../lib/labels'
 import { AlertTriangle, Camera, CalendarRange, HardHat, ScanText, Truck } from 'lucide-react'
 
 export default function Home() {
-  const { me, projects, budget } = useData()
+  const { me, projects, budget, isAdmin } = useData()
+  const { backup } = useBackup()
+  const [push, setPush] = useState<PushState | null>(null)
+  const [hidePush, setHidePush] = useState(() => localStorage.getItem('hidePushPrompt') === '1')
   const [spent, setSpent] = useState<Record<string, number>>({})
   const [month, setMonth] = useState(0)
   const [owedSup, setOwedSup] = useState(0)
@@ -50,6 +56,21 @@ export default function Home() {
         <Link to="/profile" className="hello"><Avatar p={me} size={56} /><div><h1>Salam{me?.full_name ? `, ${me.full_name.split(' ')[0]}` : ''}</h1><div className="muted">{today}</div></div></Link>
         <Link to="/purchases/new" className="btn"><Camera />Alış qeyd et</Link>
       </div>
+      {isAdmin && backupProblem(backup) && (
+        <Link to="/profile" className="alert-item" style={{ marginBottom: 14 }}>
+          <AlertTriangle /><div><strong>Ehtiyat nüsxə ilə problem var</strong><div className="muted">{backup && !backup.ok ? backup.error : 'Son nüsxə 36 saatdan köhnədir.'} Ətraflı: Profilim.</div></div>
+        </Link>
+      )}
+      {!hidePush && push !== 'on' && push !== 'unsupported' && push !== 'denied' && (
+        <div className="card push-prompt" style={{ display: push ? undefined : 'none' }}>
+          <div><strong>Büdcədən baha alışlar barədə telefona bildiriş alın</strong>
+            <div className="muted">{push === 'needs-install' ? 'Əvvəlcə app-ı ana ekrana əlavə edin, sonra ikonundan açın.' : 'Kimsə büdcədən baha mal qeyd edəndə dərhal xəbər tutacaqsınız.'}</div></div>
+          <div className="actions" style={{ margin: 0 }}>
+            <PushToggle compact onChange={setPush} />
+            <button className="link-btn" onClick={() => { localStorage.setItem('hidePushPrompt', '1'); setHidePush(true) }}>Sonra</button>
+          </div>
+        </div>
+      )}
       {drafts.ready + drafts.reading > 0 && (
         <Link to="/pending" className="drafts-banner">
           <ScanText />

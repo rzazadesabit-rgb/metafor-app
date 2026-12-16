@@ -94,7 +94,8 @@ export default function NewPurchase() {
       const items = budget.filter((b) => b.project_id === pid)
       const rate = d.vat_rate != null ? String(d.vat_rate > 1 ? d.vat_rate : d.vat_rate * 100) : null
       setLines(d.lines?.length ? d.lines.map((l) => {
-        const bi = pid ? matchBudget(l.description, items) : null
+        // Claude links the line to a budget item when it can; otherwise guess by shared words
+        const bi = (l.budget_item_id && items.find((b) => b.id === l.budget_item_id)) || (pid ? matchBudget(l.description, items) : null)
         const c: LineDraft['check'] = {}
         if (l.unsure) { c.description = true; c.quantity = true; c.doc_unit_price = true; c.unit = true }
         if (bi) c.budget_item_id = true

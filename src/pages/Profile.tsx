@@ -4,6 +4,8 @@ import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
 import { az, azError } from '../lib/labels'
 import Avatar from '../components/Avatar'
+import PushToggle from '../components/PushToggle'
+import BackupStatus from '../components/BackupStatus'
 
 // Square-crop and shrink the photo before upload (max 400 px, JPEG).
 async function squarePhoto(file: File): Promise<Blob> {
@@ -16,7 +18,7 @@ async function squarePhoto(file: File): Promise<Blob> {
 }
 
 export default function Profile() {
-  const { me, session, reload } = useData()
+  const { me, session, reload, isAdmin } = useData()
   const [v, setV] = useState({ full_name: me?.full_name ?? '', job_title: me?.job_title ?? '', phone: me?.phone ?? '' })
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(''); const [err, setErr] = useState('')
@@ -74,6 +76,11 @@ export default function Profile() {
         <div className="field"><label>Telefon</label><input type="tel" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} placeholder="+994 50 000 00 00" /></div>
         <div className="actions"><button>Yadda saxla</button></div>
       </form>
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Bildirişlər</h2>
+        <PushToggle />
+      </div>
+      {isAdmin && <BackupStatus />}
       <button className="secondary" onClick={() => supabase.auth.signOut()}><LogOut />Çıxış</button>
     </div>
   )

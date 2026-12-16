@@ -190,3 +190,18 @@ tfoot td { font-weight: 600; background: var(--sky-2); }
 .team-card .who strong { display: block; font-size: 1.02rem; }
 .team-card .who a { color: var(--blue); }
 .team-card.inactive { opacity: .55; }
+.link-btn { background: none; border: none; color: var(--blue); padding: 4px 6px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; box-shadow: none; }
+.link-btn:hover { background: var(--sky-2); }
+.push-prompt { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; border-left: 4px solid var(--blue); }
+
+/* BOQ import */
+.boq h3 { display: flex; align-items: center; gap: 8px; }
+.boq .btn { display: inline-flex; align-items: center; gap: 6px; }
+.boq-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.boq-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.boq .seg { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 8px 0 12px; }
+.boq .seg label { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; margin: 0; }
+.boq tr.off td { opacity: .45; }
+.boq td input:not([type=checkbox]) { min-width: 0; }
+.boq td:nth-child(3) input { min-width: 260px; }
+.boq thead th { position: sticky; top: 0; background: var(--card, #fff); z-index: 1; }

@@ -27,7 +27,11 @@ const colIndex = (ref: string) => {
   return n
 }
 
-export async function readWorkbook(file: File): Promise<SheetRows> {
+export type SheetGrids = Record<string, unknown[][]>
+
+export async function readWorkbook(file: File): Promise<SheetRows>
+export async function readWorkbook(file: File, raw: true): Promise<SheetGrids>
+export async function readWorkbook(file: File, raw = false): Promise<SheetRows | SheetGrids> {
   const JSZip = (await import('jszip')).default
   const zip = await JSZip.loadAsync(await file.arrayBuffer())
   const parse = async (path: string) => {
@@ -55,7 +59,7 @@ export async function readWorkbook(file: File): Promise<SheetRows> {
   const rels = await parse('xl/_rels/workbook.xml.rels')
   const target = new Map<string, string>()
   rels?.querySelectorAll('Relationship').forEach((r) => target.set(r.getAttribute('Id') ?? '', r.getAttribute('Target') ?? ''))
-  const out: SheetRows = {}
+  const out: SheetRows | SheetGrids = {}
   for (const sh of Array.from(wb?.getElementsByTagName('sheet') ?? [])) {
     const name = sh.getAttribute('name') ?? ''
     const rid = sh.getAttribute('r:id') ?? sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id') ?? ''
@@ -84,6 +88,18 @@ export async function readWorkbook(file: File): Promise<SheetRows> {
       })
       if (cells.size) grid.set(r, cells)
     })
+    if (raw) {
+      const maxR = Math.max(0, ...grid.keys())
+      const g: unknown[][] = []
+      for (let r = 1; r <= maxR; r++) {
+        const cells = grid.get(r)
+        const arr: unknown[] = []
+        if (cells) for (const [c, v] of cells) arr[c - 1] = v
+        g.push(arr)
+      }
+      ;(out as unknown as SheetGrids)[name] = g
+      continue
+    }
     const headerRow = grid.get(1)
     const rows: Record<string, unknown>[] = []
     if (headerRow) {
@@ -94,7 +110,7 @@ export async function readWorkbook(file: File): Promise<SheetRows> {
         rows.push(obj)
       }
     }
-    out[name] = rows
+    ;(out as SheetRows)[name] = rows
   }
   return out
 }

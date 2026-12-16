@@ -7,6 +7,7 @@ import { azn, fmtDate, pct } from '../lib/format'
 import { readWorkbook } from '../lib/excel'
 import { openDocument } from '../lib/upload'
 import { az, azError } from '../lib/labels'
+import BoqImport from '../components/BoqImport'
 
 const pick = (row: Record<string, unknown>, ...names: string[]) => {
   for (const n of names) {
@@ -116,8 +117,9 @@ export default function ProjectDetail() {
 
       <div className="actions" style={{ justifyContent: 'space-between' }}>
         <h2>Büdcə / təklif (qiymətlər ƏDV-siz)</h2>
-        {isAdmin && <label className="btn secondary" style={{ margin: 0, color: 'var(--blue)' }}>Büdcəni Exceldən idxal et<input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => importBudget(e.target.files?.[0])} /></label>}
+        {isAdmin && <label className="btn secondary" style={{ margin: 0, color: 'var(--blue)' }} title="Sadə şablon: Mal kodu, Malın adı, Vahid, Büdcə miqdarı, Büdcə vahid qiyməti">Şablon Excel idxalı<input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => importBudget(e.target.files?.[0])} /></label>}
       </div>
+      {isAdmin && <BoqImport projectId={project.id} projectCode={project.code} existingCodes={new Set(items.map((b) => b.item_code))} onDone={reload} />}
       <div className="table-wrap card" style={{ padding: 0 }}>
         <table>
           <thead><tr><th>Kod</th><th>Ad</th><th>Vahid</th><th className="num">Büdcə miqdarı</th><th className="num">Büdcə qiyməti</th><th className="num">Büdcə cəmi</th><th className="num">Alınan miqdar</th><th className="num">Orta ödənilən qiymət</th><th className="num">Xərclənib (ƏDV-siz)</th><th></th></tr></thead>
@@ -129,7 +131,7 @@ export default function ProjectDetail() {
               return (
                 <tr key={b.id} className={overQty || overPrice ? 'over' : ''}>
                   <td>{b.item_code}</td>
-                  <td>{isAdmin ? <input defaultValue={b.description} onBlur={(e) => e.target.value !== b.description && updateItem(b.id, 'description', e.target.value)} /> : b.description}</td>
+                  <td title={[b.section, b.brand].filter(Boolean).join(' · ')}>{isAdmin ? <input defaultValue={b.description} onBlur={(e) => e.target.value !== b.description && updateItem(b.id, 'description', e.target.value)} /> : b.description}</td>
                   <td>{az(b.unit)}</td>
                   <td className="num">{isAdmin ? <input style={{ width: 90 }} type="number" step="any" defaultValue={b.quantity} onBlur={(e) => Number(e.target.value) !== Number(b.quantity) && updateItem(b.id, 'quantity', e.target.value)} /> : Number(b.quantity)}</td>
                   <td className="num">{isAdmin ? <input style={{ width: 90 }} type="number" step="any" defaultValue={b.unit_price} onBlur={(e) => Number(e.target.value) !== Number(b.unit_price) && updateItem(b.id, 'unit_price', e.target.value)} /> : azn(b.unit_price)}</td>

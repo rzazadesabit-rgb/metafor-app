@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import Avatar from './Avatar'
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useData } from '../lib/data'
 import { supabase } from '../lib/supabase'
 import { Building2, FileCheck2, FileSpreadsheet, LayoutDashboard, Menu, Plus, Scale, ScanText, ShoppingCart, Truck, Users, Wallet } from 'lucide-react'
@@ -45,7 +45,7 @@ export default function Layout() {
       </nav>
       <main className="main">
         <div className="mobile-top"><img src="/logo.svg" alt="Metafor" /><Link to="/profile" aria-label="Profilim"><Avatar p={me} size={34} /></Link></div>
-        <Outlet />
+        <Suspense fallback={<p className="muted">Yüklənir…</p>}><Outlet /></Suspense>
       </main>
       <nav className="bottom-nav">
         <NavLink to="/" end><LayoutDashboard />Ana səhifə</NavLink>

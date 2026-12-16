@@ -12,6 +12,7 @@ export interface Project { id: string; code: string; name: string; client: strin
 export interface Supplier { id: string; name: string; vat_no: string | null; phone: string | null }
 export interface BudgetItem {
   id: string; project_id: string; item_code: string; description: string; unit: string; quantity: number; unit_price: number
+  material_price?: number | null; labour_price?: number | null; brand?: string | null; section?: string | null
 }
 export interface Purchase {
   id: string; purchase_no: string; purchase_date: string; supplier_id: string | null; document_no: string | null
@@ -24,7 +25,7 @@ export interface ClaudeDraft {
   date?: string | null; document_no?: string | null; supplier_name?: string | null; supplier_vat_no?: string | null
   vat_mode?: VatMode | null; vat_rate?: number | null; doc_total?: number | null; net_total?: number | null
   paid_hint?: string | null; notes?: string | null; unsure_fields?: string[]
-  lines?: { description: string; brand: string | null; unit: string; quantity: number; unit_price: number; unsure?: boolean }[]
+  lines?: { description: string; brand: string | null; unit: string; quantity: number; unit_price: number; unsure?: boolean; budget_item_id?: string | null }[]
 }
 export interface LineChecked {
   id: string; purchase_id: string; project_id: string; budget_item_id: string | null; description: string
@@ -46,3 +47,9 @@ export interface EditRequest {
   decided_by: string | null; decided_at: string | null; created_at: string
 }
 export interface DocumentRow { id: string; purchase_id: string | null; project_id: string | null; storage_path: string; file_name: string; created_at: string }
+
+export interface BoqImport {
+  id: string; project_id: string; storage_path: string; file_name: string; status: 'reading' | 'review' | 'done'
+  draft: { items: { code: string; description: string; unit: string; quantity: number; brand: string | null; section: string | null; material_price: number | null; labour_price: number | null; unit_price: number | null }[]; notes: string | null } | null
+  ai_read_at: string | null; ai_error: string | null; created_at: string
+}
