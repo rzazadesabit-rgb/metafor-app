@@ -16,10 +16,24 @@ export default function Projects() {
   const [err, setErr] = useState('')
   const load = () => supabase.from('project_summary').select('*').order('code').then(({ data }) => setRows(data ?? []))
   useEffect(() => { load() }, [])
+  const [nextHint, setNextHint] = useState('')
+  useEffect(() => { if (adding) nextCode().then(setNextHint) }, [adding])
+
+  // Next free code P-001, P-002, ... (all projects count, also closed ones)
+  async function nextCode(): Promise<string> {
+    const { data } = await supabase.from('projects').select('code')
+    const max = Math.max(0, ...(data ?? []).map((p) => { const m = /^P-(\d+)$/i.exec(String(p.code).trim()); return m ? Number(m[1]) : 0 }))
+    return `P-${String(max + 1).padStart(3, '0')}`
+  }
 
   async function add(e: React.FormEvent) {
     e.preventDefault()
-    const { error } = await supabase.from('projects').insert({ code: v.code.trim(), name: v.name.trim(), client: v.client.trim() || null, status: v.status })
+    let error = null
+    for (let i = 0; i < 3; i++) { // retry if two people add a project at the same moment
+      const code = await nextCode()
+      ;({ error } = await supabase.from('projects').insert({ code, name: v.name.trim(), client: v.client.trim() || null, status: v.status }))
+      if (!error || error.code !== '23505') break
+    }
     if (error) { setErr(azError(error)); return }
     setAdding(false); setV({ code: '', name: '', client: '', status: 'Active' }); setErr(''); reload(); load()
   }
@@ -34,7 +48,7 @@ export default function Projects() {
         <form className="card" onSubmit={add}>
           {err && <div className="error">{err}</div>}
           <div className="row">
-            <div className="field"><label>Kod</label><input value={v.code} onChange={(e) => setV({ ...v, code: e.target.value })} placeholder="P-003" required /></div>
+            <div className="field"><label>Kod</label><input value={nextHint} disabled title="Kod avtomatik verilir" /></div>
             <div className="field" style={{ flexGrow: 2 }}><label>Ad</label><input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} required /></div>
             <div className="field"><label>Sifarişçi</label><input value={v.client} onChange={(e) => setV({ ...v, client: e.target.value })} /></div>
             <div className="field"><label>Status</label><select value={v.status} onChange={(e) => setV({ ...v, status: e.target.value })}>{PROJECT_STATUSES.map((s) => <option key={s} value={s}>{az(s)}</option>)}</select></div>
