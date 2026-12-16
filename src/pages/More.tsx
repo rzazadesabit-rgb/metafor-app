@@ -1,17 +1,21 @@
 import { Link } from 'react-router-dom'
+import { Building2, ChevronRight, FileCheck2, FileSpreadsheet, Scale, ScanText, Truck, Users, Wallet, type LucideIcon } from 'lucide-react'
 import { useData } from '../lib/data'
 import { supabase } from '../lib/supabase'
 
 export default function More() {
   const { me, isAdmin } = useData()
-  const links: [string, string][] = [
-    ['/balances', 'Balanslar'], ['/projects', 'Layihələr'], ['/suppliers', 'Təchizatçılar'], ['/pending', 'Təsdiq gözləyənlər'], ['/approvals', 'Dəyişiklik sorğuları'],
-    ...(isAdmin ? ([['/team', 'Komanda'], ['/import', 'Exceldən idxal']] as [string, string][]) : []),
+  const links: [string, string, LucideIcon][] = [
+    ['/payments', 'Ödənişlər', Wallet], ['/balances', 'Balanslar', Scale], ['/projects', 'Layihələr', Building2],
+    ['/suppliers', 'Təchizatçılar', Truck], ['/pending', 'Təsdiq gözləyənlər', ScanText], ['/approvals', 'Dəyişiklik sorğuları', FileCheck2],
+    ...(isAdmin ? ([['/team', 'Komanda', Users], ['/import', 'Exceldən idxal', FileSpreadsheet]] as [string, string, LucideIcon][]) : []),
   ]
   return (
     <div>
       <h1>Digər</h1>
-      {links.map(([to, label]) => <Link key={to} to={to} className="card big-btn">{label}</Link>)}
+      <div className="card menu-list">
+        {links.map(([to, label, Icon]) => <Link key={to} to={to}><Icon />{label}<ChevronRight className="chev" /></Link>)}
+      </div>
       <p className="muted">Daxil olan: {me?.full_name} {isAdmin ? '(admin)' : ''}</p>
       <button className="secondary" onClick={() => supabase.auth.signOut()}>Çıxış</button>
     </div>

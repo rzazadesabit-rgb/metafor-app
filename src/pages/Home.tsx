@@ -5,9 +5,11 @@ import { useData } from '../lib/data'
 import type { LineChecked } from '../lib/types'
 import { azn, fmtDate, pct } from '../lib/format'
 import { az } from '../lib/labels'
+import { AlertTriangle, Camera, CalendarRange, HardHat, ScanText, Truck } from 'lucide-react'
 
 export default function Home() {
-  const { me } = useData()
+  const { me, projects, budget } = useData()
+  const [spent, setSpent] = useState<Record<string, number>>({})
   const [month, setMonth] = useState(0)
   const [owedSup, setOwedSup] = useState(0)
   const [owedEmp, setOwedEmp] = useState(0)
@@ -26,36 +28,74 @@ export default function Home() {
       .then(({ data }) => setOver((data as LineChecked[]) ?? []))
     supabase.from('purchase_lines_checked').select('*').order('created_at', { ascending: false }).limit(10)
       .then(({ data }) => setRecent((data as LineChecked[]) ?? []))
+    supabase.from('purchase_lines_checked').select('project_id, net_total').limit(20000)
+      .then(({ data }) => { const m: Record<string, number> = {}; for (const r of data ?? []) m[r.project_id] = (m[r.project_id] ?? 0) + Number(r.net_total); setSpent(m) })
     supabase.from('purchases').select('status').neq('status', 'confirmed')
       .then(({ data }) => setDrafts({ ready: (data ?? []).filter((r) => r.status === 'review').length, reading: (data ?? []).filter((r) => r.status === 'reading').length }))
   }, [])
 
+  const budgetOf = (pid: string) => budget.filter((b) => b.project_id === pid).reduce((a, b) => a + Number(b.quantity) * Number(b.unit_price), 0)
+  const pipes = projects.filter((p) => p.status !== 'Completed').map((p) => ({ p, spent: spent[p.id] ?? 0, budget: budgetOf(p.id) }))
+    .sort((a, b) => b.spent - a.spent)
+  const scale = Math.max(1, ...pipes.map((x) => Math.max(x.budget, x.spent)))
+  const now = new Date()
+  const AZ_MONTHS = ['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr']
+  const AZ_DAYS = ['bazar','bazar ertəsi','çərşənbə axşamı','çərşənbə','cümə axşamı','cümə','şənbə']
+  const today = `${now.getDate()} ${AZ_MONTHS[now.getMonth()]}, ${AZ_DAYS[now.getDay()]}`
+
   return (
     <div>
-      <h1>Salam{me?.full_name ? `, ${me.full_name}` : ''}</h1>
-      <Link to="/purchases/new" className="btn big-btn" style={{ marginBottom: 14 }}>+ Alış qeyd et</Link>
+      <div className="page-head">
+        <div><h1>Salam{me?.full_name ? `, ${me.full_name.split(' ')[0]}` : ''}</h1><div className="muted">{today}</div></div>
+        <Link to="/purchases/new" className="btn"><Camera />Alış qeyd et</Link>
+      </div>
       {drafts.ready + drafts.reading > 0 && (
-        <Link to="/pending" className="info" style={{ display: 'block', marginBottom: 14 }}>
-          {drafts.ready > 0 && <><strong>{drafts.ready} sənəd</strong> oxunub və təsdiqinizi gözləyir. </>}
-          {drafts.reading > 0 && <>{drafts.reading} sənəd Claude tərəfindən oxunmağı gözləyir. </>}
-          Bax →
+        <Link to="/pending" className="drafts-banner">
+          <ScanText />
+          <span>{drafts.ready > 0 && <><strong>{drafts.ready} sənəd</strong> oxunub və təsdiqinizi gözləyir. </>}{drafts.reading > 0 && <>{drafts.reading} sənədi Claude hələ oxuyur.</>}</span>
+          <strong>Bax</strong>
         </Link>
       )}
-      <div className="stats">
-        <div className="stat"><div className="muted">Bu ay xərclənib (ƏDV daxil)</div><div className="v">{azn(month)} AZN</div></div>
-        <div className="stat"><div className="muted">Təchizatçılara borcumuz</div><div className="v">{azn(owedSup)} AZN</div></div>
-        <div className="stat"><div className="muted">İşçilərə borcumuz</div><div className="v">{azn(owedEmp)} AZN</div></div>
-        <div className="stat"><div className="muted">Büdcədən baha mallar (30 gün)</div><div className="v" style={{ color: over.length ? 'var(--red)' : undefined }}>{over.length}</div></div>
+      <div className="ledger">
+        <div><div className="k"><CalendarRange />Bu ay xərclənib</div><div className="v">{azn(month)}<small>AZN</small></div></div>
+        <div><div className="k"><Truck />Təchizatçılara borc</div><div className="v">{azn(owedSup)}<small>AZN</small></div></div>
+        <div><div className="k"><HardHat />İşçilərə borc</div><div className="v">{azn(owedEmp)}<small>AZN</small></div></div>
+        <div className={over.length ? 'alert' : ''}><div className="k"><AlertTriangle />Büdcədən baha (30 gün)</div><div className="v">{over.length}<small>mal</small></div></div>
       </div>
+
+      {pipes.length > 0 && (
+        <div className="pipes">
+          <div className="pipes-head"><h2>Layihələr: xərc və büdcə</h2><span className="muted">ƏDV-siz</span></div>
+          {pipes.map(({ p, spent: sp, budget: bu }) => {
+            const hot = bu > 0 && sp > bu
+            const share = bu > 0 ? sp / bu : null
+            return (
+              <Link key={p.id} to={`/projects/${p.id}`} className="pipe-row">
+                <div className="name">{p.code}<small>{p.name}</small></div>
+                <div className="pipe" role="img" aria-label={`${p.code}: ${azn(sp)} AZN xərclənib${bu ? `, büdcə ${azn(bu)} AZN` : ''}`}>
+                  <div className={hot ? 'fill hot' : 'fill'} style={{ width: `${Math.max(sp > 0 ? 1.5 : 0, (sp / scale) * 100)}%` }} />
+                  {bu > 0 && <div className="valve" style={{ left: `${(bu / scale) * 100}%` }} />}
+                </div>
+                <div className="fig"><strong>{azn(sp)}</strong> / {bu ? azn(bu) : '—'}
+                  <span className={hot ? 'pct hot' : 'pct'}>{share == null ? 'büdcə yoxdur' : hot ? `büdcəni ${Math.round((share - 1) * 100)}% keçib` : `büdcənin ${Math.round(share * 100)}%-i`}</span></div>
+              </Link>
+            )
+          })}
+        </div>
+      )}
+
       {over.length > 0 && <>
-        <h2>Büdcəyə görə qiymət artımları (son 30 gün)</h2>
-        {over.map((l) => (
-          <div key={l.id} className="warn">
-            <Link to={`/purchases/${l.purchase_id}`} style={{ color: 'inherit' }}>
-              {l.project_code}: {l.description} {azn(l.net_unit_price)} AZN/{az(l.unit)} qiymətə alınıb, büdcə {azn(l.budget_unit_price)} ({pct(l.price_diff_pct)}, {Number(l.quantity)} {az(l.unit)} üçün +{azn((Number(l.net_unit_price) - Number(l.budget_unit_price)) * Number(l.quantity))} AZN) · {l.supplier_name} · {fmtDate(l.purchase_date)}
+        <h2>Büdcədən baha alınan mallar</h2>
+        <div className="alert-list">
+          {over.map((l) => (
+            <Link key={l.id} to={`/purchases/${l.purchase_id}`} className="alert-item">
+              <AlertTriangle />
+              <div><div className="what">{l.project_code} · {l.description}</div>
+                <div className="det">{azn(l.net_unit_price)} AZN/{az(l.unit)} alınıb, büdcə {azn(l.budget_unit_price)} · {Number(l.quantity)} {az(l.unit)} · {l.supplier_name} · {fmtDate(l.purchase_date)}</div></div>
+              <div className="delta">+{azn((Number(l.net_unit_price) - Number(l.budget_unit_price)) * Number(l.quantity))} AZN<div className="det" style={{ textAlign: 'right' }}>{pct(l.price_diff_pct)}</div></div>
             </Link>
-          </div>
-        ))}
+          ))}
+        </div>
       </>}
       <h2>Son alışlar</h2>
       <div className="table-wrap card" style={{ padding: 0 }}>
