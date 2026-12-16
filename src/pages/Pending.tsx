@@ -37,7 +37,7 @@ export default function Pending() {
   return (
     <div>
       <h1>Təsdiq gözləyənlər</h1>
-      <p className="muted">Yüklənən sənədləri Claude iş saatlarında (09:00–19:00) hər yarım saatdan bir oxuyur. Oxunanları yoxlayıb təsdiqləyin; təsdiqlənənə qədər alış hesablara düşmür.</p>
+      <p className="muted">Yüklənən sənədləri Claude iş saatlarında (bazar ertəsi–şənbə, 09:00–19:00) hər saat oxuyur. Oxunanları yoxlayıb təsdiqləyin; təsdiqlənənə qədər alış hesablara düşmür.</p>
       {msg && <div className="notice">{msg}</div>}
       {err && <div className="error">{err}</div>}
       {rows.length === 0 && <div className="card muted">Gözləyən sənəd yoxdur.</div>}

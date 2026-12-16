@@ -256,7 +256,7 @@ export default function NewPurchase() {
         </div>
         {error && <div className="error">{error}</div>}
         <h2 style={{ marginTop: 6 }}>🤖 Sənədi yükləyin, Claude oxusun</h2>
-        <p className="muted" style={{ marginTop: 0 }}>Heç nə doldurmağa ehtiyac yoxdur. Claude sənədi yarım saat ərzində oxuyur, sonra siz və ya başqası "Təsdiq gözləyənlər" səhifəsində yoxlayıb təsdiqləyir.</p>
+        <p className="muted" style={{ marginTop: 0 }}>Heç nə doldurmağa ehtiyac yoxdur. Claude sənədi iş saatlarında bir saat ərzində oxuyur, sonra siz və ya başqası "Təsdiq gözləyənlər" səhifəsində yoxlayıb təsdiqləyir.</p>
         <label className="upload-drop">
           <strong>📷 Fakturanın şəklini çəkin</strong>
           <span className="muted">{busy ? 'Göndərilir…' : 'Şəkil serverə yüklənir və Claude-a göndərilir.'}</span>
