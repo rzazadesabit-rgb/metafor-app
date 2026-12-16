@@ -9,7 +9,8 @@ type Progress = (msg: string, pct: number) => void
 async function pdfjs() {
   const lib = await import('pdfjs-dist')
   const workerUrl = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default
-  lib.GlobalWorkerOptions.workerSrc = workerUrl
+  // ?v=2: phones cached an earlier copy of this file that was served with the wrong type
+  lib.GlobalWorkerOptions.workerSrc = workerUrl + '?v=2'
   return lib
 }
 
