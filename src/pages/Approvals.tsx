@@ -4,13 +4,15 @@ import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
 import type { EditRequest } from '../lib/types'
 import { fmtDate } from '../lib/format'
+import { az, azError } from '../lib/labels'
 
 const FIELD_LABEL: Record<string, string> = {
-  doc_unit_price: 'Unit price on document', quantity: 'Quantity', vat_mode: 'VAT', vat_rate: 'VAT %', project_id: 'Project', budget_item_id: 'Budget item',
-  supplier_id: 'Supplier', employee_id: 'Employee', purchase_id: 'Purchase', purchase_date: 'Date', payment_date: 'Date', document_no: 'Invoice no.',
+  doc_unit_price: 'Sənəddəki vahid qiymət', quantity: 'Miqdar', vat_mode: 'ƏDV', vat_rate: 'ƏDV %', project_id: 'Layihə', budget_item_id: 'Büdcə maddəsi',
+  supplier_id: 'Təchizatçı', employee_id: 'İşçi', purchase_id: 'Alış', purchase_date: 'Tarix', payment_date: 'Tarix', document_no: 'Faktura №',
+  description: 'Malın adı', brand: 'Marka', category: 'Kateqoriya', unit: 'Ölçü vahidi', amount: 'Məbləğ', type: 'Növ', method: 'Üsul', note: 'Qeyd',
 }
 
-const TABLE_LABEL = { purchases: 'Purchase', purchase_lines: 'Purchase item', payments: 'Payment' }
+const TABLE_LABEL = { purchases: 'alış', purchase_lines: 'alış sətri', payments: 'ödəniş' }
 
 export default function Approvals() {
   const { isAdmin, profiles, projects, suppliers, budget } = useData()
@@ -49,41 +51,41 @@ export default function Approvals() {
     if (k === 'budget_item_id') return budget.find((p) => p.id === v)?.item_code ?? String(v)
     if (k === 'vat_rate') return `${Math.round(Number(v) * 10000) / 100}%`
     if (k.endsWith('_date')) return fmtDate(String(v))
-    return String(v)
+    return az(String(v))
   }
 
   async function decide(id: string, approve: boolean) {
     setErr('')
     const { error } = await supabase.rpc('decide_edit_request', { p_id: id, p_approve: approve })
-    if (error) setErr(error.message)
+    if (error) setErr(azError(error))
     load()
   }
 
   return (
     <div>
       <div className="actions" style={{ justifyContent: 'space-between' }}>
-        <h1>Change requests</h1>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Show decided too</label>
+        <h1>Dəyişiklik sorğuları</h1>
+        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" style={{ width: 'auto' }} checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Həll edilənləri də göstər</label>
       </div>
-      <p className="muted">{isAdmin ? 'Employees cannot change saved records directly. Approve or reject their requests here.' : 'Your change requests and their status.'}</p>
+      <p className="muted">{isAdmin ? 'İşçilər saxlanmış qeydləri birbaşa dəyişə bilməz. Onların sorğularını burada təsdiqləyin və ya rədd edin.' : 'Dəyişiklik sorğularınız və onların vəziyyəti.'}</p>
       {err && <div className="error">{err}</div>}
-      {rows.length === 0 && <div className="card muted">Nothing waiting for approval.</div>}
+      {rows.length === 0 && <div className="card muted">Təsdiq gözləyən heç nə yoxdur.</div>}
       {rows.map((r) => {
         const cur = current[r.record_id]
         return (
           <div className="card" key={r.id}>
             <div className="actions" style={{ justifyContent: 'space-between' }}>
               <div>
-                <strong>{r.action === 'delete' ? 'Delete' : 'Change'} {TABLE_LABEL[r.table_name]}</strong>{' '}
-                {links[r.record_id] ? <Link to={links[r.record_id]}>{String(cur?.purchase_no ?? cur?.payment_no ?? cur?.description ?? 'open')}</Link> : <span className="muted">(record no longer exists)</span>}
-                <div className="muted">Requested by {profiles.find((p) => p.id === r.requested_by)?.full_name} on {fmtDate(r.created_at)}{r.reason ? ` · Reason: ${r.reason}` : ''}</div>
+                <strong>{TABLE_LABEL[r.table_name]}: {r.action === 'delete' ? 'silinmə' : 'dəyişiklik'}</strong>{' '}
+                {links[r.record_id] ? <Link to={links[r.record_id]}>{String(cur?.purchase_no ?? cur?.payment_no ?? cur?.description ?? 'aç')}</Link> : <span className="muted">(qeyd artıq mövcud deyil)</span>}
+                <div className="muted">Sorğu: {profiles.find((p) => p.id === r.requested_by)?.full_name}, {fmtDate(r.created_at)}{r.reason ? ` · Səbəb: ${r.reason}` : ''}</div>
               </div>
-              <span className={`pill ${r.status === 'pending' ? 'notin' : r.status === 'approved' ? 'ok' : 'grey'}`}>{r.status}</span>
+              <span className={`pill ${r.status === 'pending' ? 'notin' : r.status === 'approved' ? 'ok' : 'grey'}`}>{az(r.status)}</span>
             </div>
             {r.action === 'update' && r.changes && (
               <div className="table-wrap" style={{ marginTop: 8 }}>
                 <table>
-                  <thead><tr><th>Field</th><th>Now</th><th>Requested</th></tr></thead>
+                  <thead><tr><th>Sahə</th><th>İndiki</th><th>İstənilən</th></tr></thead>
                   <tbody>{Object.entries(r.changes).filter(([k, v]) => !cur || String(cur[k] ?? '') !== String(v ?? '')).map(([k, v]) => (
                     <tr key={k}><td>{FIELD_LABEL[k] ?? k.replace(/_/g, ' ')}</td><td>{cur ? show(k, cur[k]) : ''}</td><td><strong>{show(k, v)}</strong></td></tr>
                   ))}</tbody>
@@ -92,8 +94,8 @@ export default function Approvals() {
             )}
             {isAdmin && r.status === 'pending' && (
               <div className="actions" style={{ marginTop: 10 }}>
-                <button onClick={() => decide(r.id, true)}>Approve</button>
-                <button className="secondary" onClick={() => decide(r.id, false)}>Reject</button>
+                <button onClick={() => decide(r.id, true)}>Təsdiqlə</button>
+                <button className="secondary" onClick={() => decide(r.id, false)}>Rədd et</button>
               </div>
             )}
           </div>

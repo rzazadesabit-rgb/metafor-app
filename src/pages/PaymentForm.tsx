@@ -6,13 +6,14 @@ import { PAYMENT_METHODS, PAYMENT_TYPES, type Payment } from '../lib/types'
 import { today, azn, fmtDate } from '../lib/format'
 import { changeRecord } from '../lib/changes'
 import SupplierPicker from '../components/SupplierPicker'
+import { az, azError } from '../lib/labels'
 
 const HELP: Record<string, string> = {
-  Payment: 'Money paid to a supplier for purchases.',
-  Deposit: 'Cash left with a supplier as a deposit. Record a Deposit Return when it comes back.',
-  'Deposit Return': 'A deposit the supplier gave back (for example after the bank transfer arrived).',
-  Refund: 'Money the supplier paid back for returned items.',
-  Reimbursement: 'Company paying back an employee who used their own money.',
+  Payment: 'Alışlar üçün təchizatçıya ödənilən pul.',
+  Deposit: 'Təchizatçıya depozit kimi verilən nağd pul. Geri qaytarılanda "Depozitin qaytarılması" qeyd edin.',
+  'Deposit Return': 'Təchizatçının geri qaytardığı depozit (məsələn, bank köçürməsi gələndən sonra).',
+  Refund: 'Qaytarılan mallar üçün təchizatçının geri ödədiyi pul.',
+  Reimbursement: 'Öz pulunu xərcləyən işçiyə şirkətin geri ödəməsi.',
 }
 
 export default function PaymentForm() {
@@ -64,9 +65,9 @@ export default function PaymentForm() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault(); setErr(''); setMsg('')
-    if (!(Number(v.amount) > 0)) { setErr('Enter an amount above zero.'); return }
-    if (!isReimb && !v.supplier_id) { setErr('Choose a supplier.'); return }
-    if (needsEmployee && !employeeId) { setErr('Choose the employee.'); return }
+    if (!(Number(v.amount) > 0)) { setErr('Sıfırdan böyük məbləğ daxil edin.'); return }
+    if (!isReimb && !v.supplier_id) { setErr('Təchizatçı seçin.'); return }
+    if (needsEmployee && !employeeId) { setErr('İşçini seçin.'); return }
     const row = {
       payment_date: v.payment_date, type: v.type, method: isReimb && v.method === 'Employee own money' ? 'Cash' : v.method,
       amount: Number(v.amount), supplier_id: isReimb ? null : v.supplier_id || null, purchase_id: isReimb ? null : v.purchase_id || null,
@@ -76,57 +77,57 @@ export default function PaymentForm() {
     if (editing && existing) {
       try {
         const r = await changeRecord(isAdmin, 'payments', existing.id, 'update', row, reason)
-        setMsg(r === 'applied' ? 'Payment updated.' : 'Change sent to the admin for approval.')
-      } catch (x) { setErr((x as Error).message) }
+        setMsg(r === 'applied' ? 'Ödəniş yeniləndi.' : 'Dəyişiklik təsdiq üçün adminə göndərildi.')
+      } catch (x) { setErr(azError(x)) }
       setBusy(false); return
     }
     const { data, error } = await supabase.from('payments').insert(row).select().single()
     setBusy(false)
-    if (error) { setErr(error.message); return }
+    if (error) { setErr(azError(error)); return }
     nav(`/payments/${data.id}`)
   }
 
   async function del() {
-    if (!existing || !confirm(isAdmin ? 'Delete this payment?' : 'Ask the admin to delete this payment?')) return
+    if (!existing || !confirm(isAdmin ? 'Bu ödəniş silinsin?' : 'Bu ödənişin silinməsi üçün adminə sorğu göndərilsin?')) return
     try {
       const r = await changeRecord(isAdmin, 'payments', existing.id, 'delete', null, reason)
-      if (r === 'applied') nav('/payments'); else setMsg('Delete request sent to the admin.')
-    } catch (x) { setErr((x as Error).message) }
+      if (r === 'applied') nav('/payments'); else setMsg('Silmə sorğusu adminə göndərildi.')
+    } catch (x) { setErr(azError(x)) }
   }
 
   return (
     <form onSubmit={save}>
-      <h1>{editing ? existing?.payment_no ?? 'Payment' : 'New payment'}</h1>
-      {existing && <p className="muted">Recorded {fmtDate(existing.created_at)} by {profiles.find((p) => p.id === existing.recorded_by)?.full_name}{existing.purchase_id && <> · <Link to={`/purchases/${existing.purchase_id}`}>open purchase</Link></>}</p>}
+      <h1>{editing ? existing?.payment_no ?? 'Ödəniş' : 'Yeni ödəniş'}</h1>
+      {existing && <p className="muted">Qeyd edilib: {fmtDate(existing.created_at)}, {profiles.find((p) => p.id === existing.recorded_by)?.full_name}{existing.purchase_id && <> · <Link to={`/purchases/${existing.purchase_id}`}>alışı aç</Link></>}</p>}
       {err && <div className="error">{err}</div>}
       {msg && <div className="notice">{msg}</div>}
       <div className="card">
         <div className="row">
-          <div className="field"><label>Type</label><select value={v.type} onChange={set('type')}>{PAYMENT_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div className="field"><label>Date</label><input type="date" value={v.payment_date} onChange={set('payment_date')} required /></div>
-          <div className="field"><label>Amount (AZN)</label><input type="number" step="any" min="0" inputMode="decimal" value={v.amount} onChange={set('amount')} required /></div>
+          <div className="field"><label>Növ</label><select value={v.type} onChange={set('type')}>{PAYMENT_TYPES.map((t) => <option key={t} value={t}>{az(t)}</option>)}</select></div>
+          <div className="field"><label>Tarix</label><input type="date" value={v.payment_date} onChange={set('payment_date')} required /></div>
+          <div className="field"><label>Məbləğ (AZN)</label><input type="number" step="any" min="0" inputMode="decimal" value={v.amount} onChange={set('amount')} required /></div>
         </div>
         <p className="muted">{HELP[v.type]}</p>
         <div className="row">
-          <div className="field"><label>Method</label><select value={v.method} onChange={set('method')}>{methods.map((m) => <option key={m}>{m}</option>)}</select></div>
-          {needsEmployee && <div className="field"><label>{isReimb ? 'Employee reimbursed' : 'Employee who paid'}</label>
-            <select value={employeeId} onChange={set('employee_id')}><option value="">Select…</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></div>}
+          <div className="field"><label>Üsul</label><select value={v.method} onChange={set('method')}>{methods.map((m) => <option key={m} value={m}>{az(m)}</option>)}</select></div>
+          {needsEmployee && <div className="field"><label>{isReimb ? 'Pulu qaytarılan işçi' : 'Ödəyən işçi'}</label>
+            <select value={employeeId} onChange={set('employee_id')}><option value="">Seçin…</option>{profiles.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}</select></div>}
         </div>
         {!isReimb && <>
-          <div className="field"><label>Supplier</label><SupplierPicker value={v.supplier_id} onChange={(s) => setV({ ...v, supplier_id: s })} /></div>
+          <div className="field"><label>Təchizatçı</label><SupplierPicker value={v.supplier_id} onChange={(s) => setV({ ...v, supplier_id: s })} /></div>
           <div className="row">
-            <div className="field"><label>For purchase (optional)</label><select value={v.purchase_id} onChange={set('purchase_id')}>
+            <div className="field"><label>Hansı alış üçün (istəyə bağlı)</label><select value={v.purchase_id} onChange={set('purchase_id')}>
               <option value="">—</option>
               {purchases.filter((p) => !v.supplier_id || p.supplier_id === v.supplier_id || p.id === v.purchase_id).map((p) => <option key={p.id} value={p.id}>{p.purchase_no} · {fmtDate(p.purchase_date)}</option>)}
             </select></div>
-            <div className="field"><label>Project (optional)</label><select value={v.project_id} onChange={set('project_id')}><option value="">—</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></div>
+            <div className="field"><label>Layihə (istəyə bağlı)</label><select value={v.project_id} onChange={set('project_id')}><option value="">—</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></div>
           </div>
         </>}
-        <div className="field"><label>Note</label><textarea value={v.note} onChange={set('note')} /></div>
-        {editing && !isAdmin && <div className="field"><label>Reason for the change (sent to admin)</label><input value={reason} onChange={(e) => setReason(e.target.value)} /></div>}
+        <div className="field"><label>Qeyd</label><textarea value={v.note} onChange={set('note')} /></div>
+        {editing && !isAdmin && <div className="field"><label>Dəyişikliyin səbəbi (adminə göndərilir)</label><input value={reason} onChange={(e) => setReason(e.target.value)} /></div>}
         <div className="actions">
-          <button disabled={busy}>{editing ? (isAdmin ? 'Save changes' : 'Send change for approval') : `Save payment${v.amount ? ` (${azn(Number(v.amount))} AZN)` : ''}`}</button>
-          {editing && <button type="button" className="danger" onClick={del}>{isAdmin ? 'Delete' : 'Request delete'}</button>}
+          <button disabled={busy}>{editing ? (isAdmin ? 'Yadda saxla' : 'Təsdiqə göndər') : `Ödənişi yadda saxla${v.amount ? ` (${azn(Number(v.amount))} AZN)` : ''}`}</button>
+          {editing && <button type="button" className="danger" onClick={del}>{isAdmin ? 'Sil' : 'Silmə sorğusu'}</button>}
         </div>
       </div>
     </form>

@@ -20,9 +20,9 @@ import More from './pages/More'
 
 function Gate() {
   const { session, loading, me } = useData()
-  if (loading) return <p style={{ padding: 20 }} className="muted">Loading…</p>
+  if (loading) return <p style={{ padding: 20 }} className="muted">Yüklənir…</p>
   if (!session) return <Routes><Route path="*" element={<Login />} /></Routes>
-  if (me && !me.active) return <div className="login card">Your account is disabled. Ask the admin.</div>
+  if (me && !me.active) return <div className="login card">Hesabınız deaktiv edilib. Adminə müraciət edin.</div>
   return (
     <Routes>
       <Route path="/set-password" element={<SetPassword />} />

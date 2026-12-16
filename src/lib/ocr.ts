@@ -49,15 +49,15 @@ async function cleanImage(src: Blob | HTMLCanvasElement): Promise<HTMLCanvasElem
 
 async function ocrImages(images: (Blob | HTMLCanvasElement)[], progress: Progress): Promise<{ text: string; confidence: number }> {
   const { createWorker } = await import('tesseract.js')
-  progress('Loading the reader (first time only)…', 5)
+  progress('Oxuyucu yüklənir (yalnız ilk dəfə)…', 5)
   const worker = await createWorker(['aze', 'eng'], 1, {
     workerPath: '/ocr/worker.min.js',
     corePath: '/ocr/core',
     langPath: '/ocr/lang',
     gzip: true,
     logger: (m: { status: string; progress: number }) => {
-      if (m.status === 'recognizing text') progress('Reading the document…', 20 + Math.round(m.progress * 75))
-      else if (m.status.startsWith('loading')) progress('Loading the reader (first time only)…', 5 + Math.round(m.progress * 15))
+      if (m.status === 'recognizing text') progress('Sənəd oxunur…', 20 + Math.round(m.progress * 75))
+      else if (m.status.startsWith('loading')) progress('Oxuyucu yüklənir (yalnız ilk dəfə)…', 5 + Math.round(m.progress * 15))
     },
   })
   try {
@@ -65,7 +65,7 @@ async function ocrImages(images: (Blob | HTMLCanvasElement)[], progress: Progres
     await worker.setParameters({ tessedit_pageseg_mode: '6' as never, preserve_interword_spaces: '1' })
     let text = '', conf = 0
     for (const raw of images) {
-      progress('Cleaning up the photo…', 20)
+      progress('Şəkil təmizlənir…', 20)
       let img: Blob | HTMLCanvasElement = raw
       try { img = await cleanImage(raw) } catch { /* fall back to the original photo */ }
       const r = await worker.recognize(img)
@@ -77,7 +77,7 @@ async function ocrImages(images: (Blob | HTMLCanvasElement)[], progress: Progres
 
 export async function readDocument(file: File, progress: Progress): Promise<ReadResult> {
   if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
-    progress('Opening PDF…', 3)
+    progress('PDF açılır…', 3)
     const lib = await pdfjs()
     const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise
     const pages = Math.min(doc.numPages, 3)

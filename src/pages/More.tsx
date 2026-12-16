@@ -5,15 +5,15 @@ import { supabase } from '../lib/supabase'
 export default function More() {
   const { me, isAdmin } = useData()
   const links: [string, string][] = [
-    ['/balances', 'Balances'], ['/projects', 'Projects'], ['/suppliers', 'Suppliers'], ['/approvals', 'Approvals'],
-    ...(isAdmin ? ([['/team', 'Team'], ['/import', 'Import Excel']] as [string, string][]) : []),
+    ['/balances', 'Balanslar'], ['/projects', 'Layihələr'], ['/suppliers', 'Təchizatçılar'], ['/approvals', 'Təsdiqlər'],
+    ...(isAdmin ? ([['/team', 'Komanda'], ['/import', 'Exceldən idxal']] as [string, string][]) : []),
   ]
   return (
     <div>
-      <h1>More</h1>
+      <h1>Digər</h1>
       {links.map(([to, label]) => <Link key={to} to={to} className="card big-btn">{label}</Link>)}
-      <p className="muted">Signed in as {me?.full_name} {isAdmin ? '(admin)' : ''}</p>
-      <button className="secondary" onClick={() => supabase.auth.signOut()}>Sign out</button>
+      <p className="muted">Daxil olan: {me?.full_name} {isAdmin ? '(admin)' : ''}</p>
+      <button className="secondary" onClick={() => supabase.auth.signOut()}>Çıxış</button>
     </div>
   )
 }

@@ -121,7 +121,7 @@ export async function syncOnce() {
 }
 
 // ---------------------------------------------------------------- connect page
-const page = (body) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Metafor Dropbox</title>
+const page = (body) => `<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Metafor Dropbox</title>
 <body style="font-family:system-ui;max-width:560px;margin:60px auto;padding:0 20px;line-height:1.5">${body}</body>`
 const html = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(page(body)) }
 
@@ -131,28 +131,28 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/health') { res.end('ok'); return }
     if (url.pathname === '/' || url.pathname === '/dropbox/connect') {
       const connected = !!(await getSecret('dropbox_refresh_token'))
-      if (connected) return html(res, 200, '<h2>✅ Dropbox is connected</h2><p>New documents are copied every minute.</p>')
+      if (connected) return html(res, 200, '<h2>✅ Dropbox qoşulub</h2><p>Yeni sənədlər hər dəqiqə köçürülür.</p>')
       if (!SETUP_KEY || url.searchParams.get('key') !== SETUP_KEY) return html(res, 403, '<h2>Link is not valid</h2>')
       const state = SETUP_KEY
       const auth = new URL(`${AUTH}/oauth2/authorize`)
       auth.search = new URLSearchParams({ client_id: APP_KEY, response_type: 'code', token_access_type: 'offline', redirect_uri: `${PUBLIC_URL}/dropbox/callback`, state }).toString()
-      return html(res, 200, `<h2>Connect Metafor to Dropbox</h2><p>Documents uploaded in the Metafor app will be copied to<br><b>${ROOT}/&lt;project&gt;</b> and <b>${INBOX}</b>.</p>
-        <p><a href="${auth}" style="display:inline-block;background:#13619b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Connect Dropbox</a></p>`)
+      return html(res, 200, `<h2>Metafor-u Dropbox-a qoşun</h2><p>Metafor app-da yüklənən sənədlər bura köçürüləcək:<br><b>${ROOT}/&lt;layihə&gt;</b> və <b>${INBOX}</b>.</p>
+        <p><a href="${auth}" style="display:inline-block;background:#13619b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Dropbox-u qoş</a></p>`)
     }
     if (url.pathname === '/dropbox/callback') {
       if (!SETUP_KEY || url.searchParams.get('state') !== SETUP_KEY) return html(res, 403, '<h2>Link is not valid</h2>')
-      if (url.searchParams.get('error')) return html(res, 400, `<h2>Not connected</h2><p>${clean(url.searchParams.get('error_description') || url.searchParams.get('error'))}</p>`)
+      if (url.searchParams.get('error')) return html(res, 400, `<h2>Qoşulmadı</h2><p>${clean(url.searchParams.get('error_description') || url.searchParams.get('error'))}</p>`)
       const r = await fetch(`${API}/oauth2/token`, {
         method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ grant_type: 'authorization_code', code: url.searchParams.get('code') || '', client_id: APP_KEY, client_secret: APP_SECRET, redirect_uri: `${PUBLIC_URL}/dropbox/callback` }),
       })
-      if (!r.ok) return html(res, 400, `<h2>Not connected</h2><p>Dropbox answered ${r.status}. Try again.</p>`)
+      if (!r.ok) return html(res, 400, `<h2>Qoşulmadı</h2><p>Dropbox cavabı: ${r.status}. Yenidən cəhd edin.</p>`)
       const j = await r.json()
-      if (!j.refresh_token) return html(res, 400, '<h2>Not connected</h2><p>Dropbox gave no long-term access.</p>')
+      if (!j.refresh_token) return html(res, 400, '<h2>Qoşulmadı</h2><p>Dropbox uzunmüddətli icazə vermədi.</p>')
       await setSecret('dropbox_refresh_token', j.refresh_token)
       access = { token: null, until: 0 }
       setTimeout(syncOnce, 1000)
-      return html(res, 200, '<h2>✅ Dropbox connected</h2><p>You can close this page. Documents will start appearing in Dropbox within a minute.</p>')
+      return html(res, 200, '<h2>✅ Dropbox qoşuldu</h2><p>Bu səhifəni bağlaya bilərsiniz. Sənədlər bir dəqiqə ərzində Dropbox-da görünməyə başlayacaq.</p>')
     }
     res.writeHead(404); res.end()
   } catch (e) { log('http error', e.message); html(res, 500, '<h2>Something went wrong</h2>') }

@@ -11,7 +11,7 @@ export default defineConfig({
       manifest: {
         name: 'Metafor',
         short_name: 'Metafor',
-        description: 'Metafor project expense tracking',
+        description: 'Metafor layihə xərclərinin uçotu',
         theme_color: '#13619b',
         background_color: '#ffffff',
         display: 'standalone',

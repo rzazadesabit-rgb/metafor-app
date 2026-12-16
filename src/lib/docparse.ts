@@ -23,13 +23,13 @@ export interface ParsedDoc {
 
 const UNITS: [RegExp, string][] = [
   [/^(m|mt|metr|metre|meter|mer|mew|men|pm)\.?$/i, 'm'],
-  [/^(ədəd|ədə|əd|ed|eded|adet|ad|ədod|pcs|pc|ədd|əd\.)\.?$/i, 'pcs'],
+  [/^(ədəd|ədə|əd|ed|eded|adet|ad|ədod|pcs|pc|ədd|əd\.)\.?$/i, 'ədəd'],
   [/^(kq|kg)\.?$/i, 'kg'],
   [/^(m2|m²|kv\.?m)\.?$/i, 'm2'],
   [/^(m3|m³)\.?$/i, 'm3'],
   [/^(l|lt|litr)\.?$/i, 'l'],
-  [/^(dəst|dest|set|komplekt|kompl)\.?$/i, 'set'],
-  [/^(top|rulon|paket|qutu|kisə|kisa)\.?$/i, 'pack'],
+  [/^(dəst|dest|set|komplekt|kompl)\.?$/i, 'dəst'],
+  [/^(top|rulon|paket|qutu|kisə|kisa)\.?$/i, 'paket'],
 ]
 export function normUnit(tok: string): string | null {
   const t = tok.replace(/[|[\]()]/g, '').trim()
@@ -155,7 +155,7 @@ export function parseDocument(text: string): ParsedDoc {
       inTable = true
       let head = l.slice(0, nums[tri.i].start).replace(/[|[\]]/g, ' ').replace(/\s+/g, ' ').trim()
       head = head.replace(/^\d{1,3}[.)]?\s+/, '') // row number
-      let unit = 'pcs'; let unitFound = false
+      let unit = 'ədəd'; let unitFound = false
       const words = head.split(' ')
       for (let k = words.length - 1; k >= Math.max(0, words.length - 3); k--) {
         const u = normUnit(words[k])

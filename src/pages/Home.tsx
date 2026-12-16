@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
 import type { LineChecked } from '../lib/types'
 import { azn, fmtDate, pct } from '../lib/format'
+import { az } from '../lib/labels'
 
 export default function Home() {
   const { me } = useData()
@@ -28,30 +29,30 @@ export default function Home() {
 
   return (
     <div>
-      <h1>Hello{me?.full_name ? `, ${me.full_name}` : ''}</h1>
-      <Link to="/purchases/new" className="btn big-btn" style={{ marginBottom: 14 }}>+ Record a purchase</Link>
+      <h1>Salam{me?.full_name ? `, ${me.full_name}` : ''}</h1>
+      <Link to="/purchases/new" className="btn big-btn" style={{ marginBottom: 14 }}>+ Alış qeyd et</Link>
       <div className="stats">
-        <div className="stat"><div className="muted">Spent this month (incl. VAT)</div><div className="v">{azn(month)} AZN</div></div>
-        <div className="stat"><div className="muted">We owe suppliers</div><div className="v">{azn(owedSup)} AZN</div></div>
-        <div className="stat"><div className="muted">We owe employees</div><div className="v">{azn(owedEmp)} AZN</div></div>
-        <div className="stat"><div className="muted">Over-budget items (30 days)</div><div className="v" style={{ color: over.length ? 'var(--red)' : undefined }}>{over.length}</div></div>
+        <div className="stat"><div className="muted">Bu ay xərclənib (ƏDV daxil)</div><div className="v">{azn(month)} AZN</div></div>
+        <div className="stat"><div className="muted">Təchizatçılara borcumuz</div><div className="v">{azn(owedSup)} AZN</div></div>
+        <div className="stat"><div className="muted">İşçilərə borcumuz</div><div className="v">{azn(owedEmp)} AZN</div></div>
+        <div className="stat"><div className="muted">Büdcədən baha mallar (30 gün)</div><div className="v" style={{ color: over.length ? 'var(--red)' : undefined }}>{over.length}</div></div>
       </div>
       {over.length > 0 && <>
-        <h2>Price increases vs. budget (last 30 days)</h2>
+        <h2>Büdcəyə görə qiymət artımları (son 30 gün)</h2>
         {over.map((l) => (
           <div key={l.id} className="warn">
             <Link to={`/purchases/${l.purchase_id}`} style={{ color: 'inherit' }}>
-              {l.project_code}: {l.description} bought at {azn(l.net_unit_price)} AZN/{l.unit}, budget {azn(l.budget_unit_price)} ({pct(l.price_diff_pct)}, +{azn((Number(l.net_unit_price) - Number(l.budget_unit_price)) * Number(l.quantity))} AZN on {Number(l.quantity)} {l.unit}) · {l.supplier_name} · {fmtDate(l.purchase_date)}
+              {l.project_code}: {l.description} {azn(l.net_unit_price)} AZN/{az(l.unit)} qiymətə alınıb, büdcə {azn(l.budget_unit_price)} ({pct(l.price_diff_pct)}, {Number(l.quantity)} {az(l.unit)} üçün +{azn((Number(l.net_unit_price) - Number(l.budget_unit_price)) * Number(l.quantity))} AZN) · {l.supplier_name} · {fmtDate(l.purchase_date)}
             </Link>
           </div>
         ))}
       </>}
-      <h2>Latest purchases</h2>
+      <h2>Son alışlar</h2>
       <div className="table-wrap card" style={{ padding: 0 }}>
         <table>
-          <thead><tr><th>Date</th><th>No</th><th>Project</th><th>Item</th><th className="num">Total</th><th className="hide-mobile">By</th></tr></thead>
+          <thead><tr><th>Tarix</th><th>№</th><th>Layihə</th><th>Mal</th><th className="num">Cəmi</th><th className="hide-mobile">Qeyd edən</th></tr></thead>
           <tbody>{recent.map((r) => <tr key={r.id} className={r.budget_check === 'Over budget' ? 'over' : ''}><td>{fmtDate(r.purchase_date)}</td><td><Link to={`/purchases/${r.purchase_id}`}>{r.purchase_no}</Link></td><td>{r.project_code}</td><td>{r.description}</td><td className="num">{azn(r.gross_total)}</td><td className="hide-mobile">{r.recorded_by_name}</td></tr>)}
-          {recent.length === 0 && <tr><td colSpan={6} className="muted">No purchases yet.</td></tr>}</tbody>
+          {recent.length === 0 && <tr><td colSpan={6} className="muted">Hələ alış yoxdur.</td></tr>}</tbody>
         </table>
       </div>
     </div>

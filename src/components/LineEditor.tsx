@@ -2,6 +2,7 @@ import { useData } from '../lib/data'
 import { CATEGORIES, VAT_MODES, type VatMode } from '../lib/types'
 import { budgetStatus, lineTotals } from '../lib/vat'
 import { azn, pct } from '../lib/format'
+import { az } from '../lib/labels'
 
 export interface LineDraft {
   project_id: string
@@ -18,7 +19,7 @@ export interface LineDraft {
 }
 
 export const emptyLine = (project_id = '', vat_mode: VatMode = 'Excluded'): LineDraft => ({
-  project_id, budget_item_id: '', description: '', brand: '', category: 'Materials', unit: 'pcs',
+  project_id, budget_item_id: '', description: '', brand: '', category: 'Materials', unit: 'ədəd',
   quantity: '', doc_unit_price: '', vat_mode, vat_rate: '18',
 })
 
@@ -50,54 +51,54 @@ export default function LineEditor({ line, index, onChange, onRemove }: {
   return (
     <div className={`line-card ${filled && c.status === 'Over budget' ? 'over' : ''}`}>
       <div className="actions" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-        <strong>Item {index + 1}</strong>
+        <strong>Mal {index + 1}</strong>
         <span className="actions">
-          {line.check && Object.keys(line.check).length > 0 && <button type="button" className="small secondary" onClick={() => onChange({ ...line, check: {} })}>✓ Checked</button>}
-          {onRemove && <button type="button" className="small secondary" onClick={onRemove}>Remove</button>}
+          {line.check && Object.keys(line.check).length > 0 && <button type="button" className="small secondary" onClick={() => onChange({ ...line, check: {} })}>✓ Yoxlanıldı</button>}
+          {onRemove && <button type="button" className="small secondary" onClick={onRemove}>Sil</button>}
         </span>
       </div>
       <div className="row">
-        <div className="field"><label>Project</label>
+        <div className="field"><label>Layihə</label>
           <select value={line.project_id} required onChange={(e) => set({ project_id: e.target.value, budget_item_id: '' })}>
-            <option value="">Select project…</option>
+            <option value="">Layihə seçin…</option>
             {projects.filter((p) => p.status !== 'Completed' || p.id === line.project_id).map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
           </select>
         </div>
-        <div className={ck('budget_item_id')}><label>Budget item</label>
+        <div className={ck('budget_item_id')}><label>Büdcə maddəsi</label>
           <select value={line.budget_item_id} onChange={(e) => {
             const b = budget.find((x) => x.id === e.target.value)
             set(b ? { budget_item_id: b.id, description: b.description, unit: b.unit } : { budget_item_id: '' })
           }}>
-            <option value="">— Not in budget —</option>
+            <option value="">— Büdcədə yoxdur —</option>
             {items.map((b) => <option key={b.id} value={b.id}>{b.item_code} · {b.description}</option>)}
           </select>
         </div>
       </div>
       <div className="row">
-        <div className={ck('description')} style={{ flexGrow: 2 }}><label>Description</label><input value={line.description} required onChange={(e) => set({ description: e.target.value })} /></div>
-        <div className="field"><label>Brand</label><input value={line.brand} onChange={(e) => set({ brand: e.target.value })} /></div>
-        <div className="field"><label>Category</label>
-          <select value={line.category} onChange={(e) => set({ category: e.target.value })}>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select>
+        <div className={ck('description')} style={{ flexGrow: 2 }}><label>Malın adı</label><input value={line.description} required onChange={(e) => set({ description: e.target.value })} /></div>
+        <div className="field"><label>Marka</label><input value={line.brand} onChange={(e) => set({ brand: e.target.value })} /></div>
+        <div className="field"><label>Kateqoriya</label>
+          <select value={line.category} onChange={(e) => set({ category: e.target.value })}>{CATEGORIES.map((c) => <option key={c} value={c}>{az(c)}</option>)}</select>
         </div>
       </div>
       <div className="row">
-        <div className={ck('quantity')}><label>Quantity (negative for returns)</label><input type="number" step="any" inputMode="decimal" value={line.quantity} required onChange={(e) => set({ quantity: e.target.value })} /></div>
-        <div className={ck('unit')}><label>Unit</label><input value={line.unit} required onChange={(e) => set({ unit: e.target.value })} /></div>
-        <div className={ck('doc_unit_price')}><label>Unit price on document (AZN)</label><input type="number" step="any" min="0" inputMode="decimal" value={line.doc_unit_price} required onChange={(e) => set({ doc_unit_price: e.target.value })} /></div>
-        <div className="field"><label>VAT</label>
-          <select value={line.vat_mode} onChange={(e) => set({ vat_mode: e.target.value as VatMode })}>{VAT_MODES.map((m) => <option key={m} value={m}>{m === 'No VAT' ? 'No VAT' : `VAT ${m.toLowerCase()}`}</option>)}</select>
+        <div className={ck('quantity')}><label>Miqdar (qaytarma üçün mənfi)</label><input type="number" step="any" inputMode="decimal" value={line.quantity} required onChange={(e) => set({ quantity: e.target.value })} /></div>
+        <div className={ck('unit')}><label>Ölçü vahidi</label><input value={line.unit} required onChange={(e) => set({ unit: e.target.value })} /></div>
+        <div className={ck('doc_unit_price')}><label>Sənəddəki vahid qiymət (AZN)</label><input type="number" step="any" min="0" inputMode="decimal" value={line.doc_unit_price} required onChange={(e) => set({ doc_unit_price: e.target.value })} /></div>
+        <div className="field"><label>ƏDV</label>
+          <select value={line.vat_mode} onChange={(e) => set({ vat_mode: e.target.value as VatMode })}>{VAT_MODES.map((m) => <option key={m} value={m}>{az(m)}</option>)}</select>
         </div>
-        {line.vat_mode !== 'No VAT' && <div className="field" style={{ flexBasis: 80, flexGrow: 0 }}><label>VAT %</label><input type="number" step="any" value={line.vat_rate} onChange={(e) => set({ vat_rate: e.target.value })} /></div>}
+        {line.vat_mode !== 'No VAT' && <div className="field" style={{ flexBasis: 80, flexGrow: 0 }}><label>ƏDV %</label><input type="number" step="any" value={line.vat_rate} onChange={(e) => set({ vat_rate: e.target.value })} /></div>}
       </div>
       {filled ? (
         <div className="muted">
-          Net {azn(c.netUnit)} / {line.unit} · Net total {azn(c.netTotal)} · VAT {azn(c.vat)} · <strong>Total {azn(c.gross)} AZN</strong>
+          ƏDV-siz {azn(c.netUnit)} / {az(line.unit)} · ƏDV-siz cəm {azn(c.netTotal)} · ƏDV {azn(c.vat)} · <strong>Cəmi {azn(c.gross)} AZN</strong>
           {' · '}
-          {c.status === 'Not in budget' && <span className="pill notin">Not in budget</span>}
-          {c.status === 'Return' && <span className="pill grey">Return (lowers cost and supplier debt)</span>}
-          {c.status === 'OK' && <span className="pill ok">Within budget ({azn(bi?.unit_price)})</span>}
+          {c.status === 'Not in budget' && <span className="pill notin">Büdcədə yoxdur</span>}
+          {c.status === 'Return' && <span className="pill grey">Qaytarma (xərci və təchizatçı borcunu azaldır)</span>}
+          {c.status === 'OK' && <span className="pill ok">Büdcə daxilində ({azn(bi?.unit_price)})</span>}
           {c.status === 'Over budget' && (
-            <div className="warn">Price above budget: {azn(c.netUnit)} vs budget {azn(bi?.unit_price)} AZN/{line.unit} ({pct(c.diff)}, +{azn((c.netUnit - (bi?.unit_price ?? 0)) * (Number(line.quantity) || 0))} AZN on this line)</div>
+            <div className="warn">Qiymət büdcədən bahadır: {azn(c.netUnit)}, büdcə {azn(bi?.unit_price)} AZN/{az(line.unit)} ({pct(c.diff)}, bu sətirdə +{azn((c.netUnit - (bi?.unit_price ?? 0)) * (Number(line.quantity) || 0))} AZN)</div>
           )}
         </div>
       ) : null}
@@ -112,7 +113,7 @@ export function draftToRow(l: LineDraft) {
     description: l.description.trim(),
     brand: l.brand.trim() || null,
     category: l.category,
-    unit: l.unit.trim() || 'pcs',
+    unit: l.unit.trim() || 'ədəd',
     quantity: Number(l.quantity),
     doc_unit_price: Number(l.doc_unit_price),
     vat_mode: l.vat_mode,
