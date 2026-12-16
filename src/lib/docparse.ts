@@ -104,6 +104,9 @@ const HEADER_RE = /(miqdar|qiym[əe]t|m[əe]bl[əe]ğ|c[əe]mi|ölç|vahid|məhs
 const TOTAL_RE = /(yekun|c[əe]mi|toplam|total|ümumi|umumi|cami|yekum|hesab)/i
 const STOP_RE = /(yekun|toplam|total|ə\.?d\.?v|ədv|vergi|imza|möhür|təhvil|qeyd|şərt)/i
 
+// phone / fax / address lines are never purchase items
+const CONTACT_RE = /\b(tel|fax|faks|mob|telefon|e-?mail)\b|\+\s?994/i
+
 export function parseDocument(text: string): ParsedDoc {
   const raw = text.split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
   const all = raw.join('\n')
@@ -119,7 +122,7 @@ export function parseDocument(text: string): ParsedDoc {
 
   // date dd.mm.yyyy (also , / - and two-digit years)
   let date: string | null = null
-  const dm = all.match(/\b(\d{1,2})[.,/-](\d{1,2})[.,/-](\d{4}|\d{2})\b/)
+  const dm = all.match(/\b(\d{1,2})[.,/-](\d{1,2})[.,/-](\d{4}|\d{2})\b/) ?? all.match(/\b(\d{1,2}) (\d{1,2}) (20\d{2})\b/)
   if (dm) {
     const d = +dm[1], mo = +dm[2]; let y = +dm[3]; if (y < 100) y += 2000
     if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y >= 2000 && y <= 2100)
@@ -148,7 +151,7 @@ export function parseDocument(text: string): ParsedDoc {
   for (const l of raw) {
     const nums = numbersIn(l)
     const tri = findTriple(nums)
-    if (tri && !TOTAL_RE.test(l.slice(0, nums[tri.i].start))) {
+    if (tri && !TOTAL_RE.test(l.slice(0, nums[tri.i].start)) && !CONTACT_RE.test(l)) {
       inTable = true
       let head = l.slice(0, nums[tri.i].start).replace(/[|[\]]/g, ' ').replace(/\s+/g, ' ').trim()
       head = head.replace(/^\d{1,3}[.)]?\s+/, '') // row number
@@ -164,6 +167,7 @@ export function parseDocument(text: string): ParsedDoc {
         const u = normUnit(mid); if (u) { unit = u; unitFound = true }
       }
       head = words.join(' ').replace(/^[\s\-–—:.,]+|[\s\-–—:.,]+$/g, '')
+        .replace(/^[|!$İ][\s]?(?=\p{Lu})/u, '') // leftover of a table border before the first word
       const stitched = pending.length > 0
       const description = [...pending, head].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
       pending = []
