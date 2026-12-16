@@ -1,3 +1,4 @@
+import Profile from './pages/Profile'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { DataProvider, useData } from './lib/data'
 import Layout from './components/Layout'
@@ -44,6 +45,7 @@ function Gate() {
         <Route path="team" element={<Team />} />
         <Route path="import" element={<ImportData />} />
         <Route path="more" element={<More />} />
+        <Route path="profile" element={<Profile />} />
         <Route path="*" element={<Navigate to="/" />} />
       </Route>
     </Routes>

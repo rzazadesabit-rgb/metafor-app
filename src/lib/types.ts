@@ -7,7 +7,7 @@ export const PAYMENT_METHODS = ['Cash', 'Bank transfer', 'Employee own money'] a
 export const PROJECT_STATUSES = ['Active', 'On hold', 'Completed'] as const
 export const DEFAULT_VAT_RATE = 0.18
 
-export interface Profile { id: string; full_name: string; role: Role; phone: string | null; active: boolean }
+export interface Profile { id: string; full_name: string; role: Role; phone: string | null; active: boolean; avatar_url?: string | null; job_title?: string | null }
 export interface Project { id: string; code: string; name: string; client: string | null; status: string }
 export interface Supplier { id: string; name: string; vat_no: string | null; phone: string | null }
 export interface BudgetItem {

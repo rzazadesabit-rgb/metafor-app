@@ -1,7 +1,10 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Phone } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
 import { az, azError } from '../lib/labels'
+import Avatar from '../components/Avatar'
 
 export default function Team() {
   const { profiles, isAdmin, me, reload } = useData()
@@ -11,29 +14,36 @@ export default function Team() {
     const { error } = await supabase.from('profiles').update(patch).eq('id', id)
     if (error) setErr(azError(error)); else reload()
   }
+  const list = [...profiles].sort((a, b) => Number(b.active) - Number(a.active) || a.full_name.localeCompare(b.full_name, 'az'))
   return (
     <div>
       <h1>Komanda</h1>
       {err && <div className="error">{err}</div>}
+      <div className="team-grid">
+        {list.filter((p) => isAdmin || p.active).map((p) => (
+          <div key={p.id} className={`card team-card${p.active ? '' : ' inactive'}`}>
+            <Avatar p={p} size={64} />
+            <div className="who">
+              <strong>{p.full_name || '—'}{p.id === me?.id && <span className="muted"> (siz)</span>}</strong>
+              <div className="muted">{p.job_title || az(p.role)}</div>
+              {p.phone && <a href={`tel:${p.phone.replace(/\s/g, '')}`}><Phone size={14} style={{ verticalAlign: '-2px' }} /> {p.phone}</a>}
+              {p.id === me?.id && <div><Link to="/profile">Profili dəyiş</Link></div>}
+              {isAdmin && p.id !== me?.id && (
+                <div className="actions" style={{ marginTop: 6, gap: 8 }}>
+                  <select value={p.role} style={{ width: 'auto' }} onChange={(e) => update(p.id, { role: e.target.value })}><option value="employee">İşçi</option><option value="admin">Admin</option></select>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0 }}><input type="checkbox" style={{ width: 'auto' }} checked={p.active} onChange={(e) => update(p.id, { active: e.target.checked })} />Aktiv</label>
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
       {isAdmin && (
-        <div className="card muted">
+        <div className="card muted" style={{ marginTop: 18 }}>
           <strong>Yeni işçi əlavə etmək:</strong> Supabase Studio-da <em>Authentication → Users → Add user → Create new user</em> açın,
-          işçinin e-poçtunu və müvəqqəti parol yazın, "Auto Confirm User" qutusunu işarələyin. İşçi dərhal burada görünəcək, sonra aşağıda adını və telefonunu yazın.
+          işçinin e-poçtunu və müvəqqəti parol yazın, "Auto Confirm User" qutusunu işarələyin. İşçi daxil olandan sonra öz adını, telefonunu və şəklini <em>Profilim</em> səhifəsində yazır.
         </div>
       )}
-      <div className="table-wrap card" style={{ padding: 0 }}>
-        <table>
-          <thead><tr><th>Ad</th><th>Telefon</th><th>Rol</th><th>Aktiv</th></tr></thead>
-          <tbody>{profiles.map((p) => (
-            <tr key={p.id}>
-              <td>{isAdmin || p.id === me?.id ? <input defaultValue={p.full_name} onBlur={(e) => e.target.value !== p.full_name && update(p.id, { full_name: e.target.value })} /> : p.full_name}</td>
-              <td>{isAdmin || p.id === me?.id ? <input defaultValue={p.phone ?? ''} onBlur={(e) => e.target.value !== (p.phone ?? '') && update(p.id, { phone: e.target.value || null })} /> : p.phone}</td>
-              <td>{isAdmin && p.id !== me?.id ? <select value={p.role} onChange={(e) => update(p.id, { role: e.target.value })}><option value="employee">İşçi</option><option value="admin">Admin</option></select> : az(p.role)}</td>
-              <td>{isAdmin && p.id !== me?.id ? <input type="checkbox" style={{ width: 'auto' }} checked={p.active} onChange={(e) => update(p.id, { active: e.target.checked })} /> : (p.active ? 'Bəli' : 'Xeyr')}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import Avatar from '../components/Avatar'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -46,7 +47,7 @@ export default function Home() {
   return (
     <div>
       <div className="page-head">
-        <div><h1>Salam{me?.full_name ? `, ${me.full_name.split(' ')[0]}` : ''}</h1><div className="muted">{today}</div></div>
+        <Link to="/profile" className="hello"><Avatar p={me} size={56} /><div><h1>Salam{me?.full_name ? `, ${me.full_name.split(' ')[0]}` : ''}</h1><div className="muted">{today}</div></div></Link>
         <Link to="/purchases/new" className="btn"><Camera />Alış qeyd et</Link>
       </div>
       {drafts.ready + drafts.reading > 0 && (

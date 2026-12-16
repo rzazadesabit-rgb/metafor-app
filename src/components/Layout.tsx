@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import Avatar from './Avatar'
 import { useEffect, useState } from 'react'
 import { useData } from '../lib/data'
 import { supabase } from '../lib/supabase'
@@ -21,8 +22,6 @@ export default function Layout() {
       .then(({ count }) => setDrafts(count ?? 0))
   }, [loc.pathname])
 
-  const initials = (me?.full_name ?? '?').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
-
   return (
     <div className="app">
       <nav className="nav">
@@ -37,16 +36,15 @@ export default function Layout() {
         <NavLink to="/projects"><Building2 />Layihələr</NavLink>
         <NavLink to="/suppliers"><Truck />Təchizatçılar</NavLink>
         <NavLink to="/approvals"><FileCheck2 />Dəyişiklik sorğuları{pending > 0 && <span className="badge">{pending}</span>}</NavLink>
-        {isAdmin && <NavLink to="/team"><Users />Komanda</NavLink>}
+        <NavLink to="/team"><Users />Komanda</NavLink>
         {isAdmin && <NavLink to="/import"><FileSpreadsheet />Exceldən idxal</NavLink>}
-        <div className="me">
-          <span className="avatar">{initials}</span>
-          <div>{me?.full_name}{isAdmin ? ' · admin' : ''}<br />
-            <a href="#" onClick={(e) => { e.preventDefault(); supabase.auth.signOut() }}>Çıxış</a></div>
-        </div>
+        <Link to="/profile" className="me" title="Profilim">
+          <Avatar p={me} size={36} />
+          <div><strong>{me?.full_name}</strong><br /><span>{me?.job_title || (isAdmin ? 'Admin' : 'İşçi')}</span></div>
+        </Link>
       </nav>
       <main className="main">
-        <div className="mobile-top"><img src="/logo.svg" alt="Metafor" /><span className="avatar">{initials}</span></div>
+        <div className="mobile-top"><img src="/logo.svg" alt="Metafor" /><Link to="/profile" aria-label="Profilim"><Avatar p={me} size={34} /></Link></div>
         <Outlet />
       </main>
       <nav className="bottom-nav">
