@@ -5,7 +5,7 @@ import { useData } from '../lib/data'
 import type { LineChecked } from '../lib/types'
 import { CATEGORIES } from '../lib/types'
 import { azn, fmtDate, pct } from '../lib/format'
-import { exportRows } from '../lib/excel'
+import { confirmExport, exportRows } from '../lib/excel'
 import { az } from '../lib/labels'
 
 export function CheckPill({ s }: { s: string }) {
@@ -44,6 +44,7 @@ export default function Purchases() {
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value })
 
   function exportXlsx() {
+    if (!confirmExport('Alışlar', shown.length, { project: projects.find((p) => p.id === f.project)?.code, from: f.from, to: f.to })) return
     exportRows(`metafor-alislar-${new Date().toISOString().slice(0, 10)}.xlsx`, 'Alışlar', [
       { header: 'Alış №', key: 'purchase_no', width: 12 }, { header: 'Tarix', key: 'date', width: 12 },
       { header: 'Təchizatçı', key: 'supplier_name', width: 26 }, { header: 'Sənəd №', key: 'document_no', width: 14 },

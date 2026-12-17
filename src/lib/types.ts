@@ -7,7 +7,7 @@ export const PAYMENT_METHODS = ['Cash', 'Bank transfer', 'Employee own money'] a
 export const PROJECT_STATUSES = ['Active', 'On hold', 'Completed'] as const
 export const DEFAULT_VAT_RATE = 0.18
 
-export interface Profile { id: string; full_name: string; role: Role; phone: string | null; active: boolean; avatar_url?: string | null; job_title?: string | null }
+export interface Profile { id: string; full_name: string; role: Role; phone: string | null; active: boolean; avatar_url?: string | null; job_title?: string | null; notify_uploads?: boolean; notify_over_budget?: boolean }
 export interface Project { id: string; code: string; name: string; client: string | null; status: string }
 export interface Supplier { id: string; name: string; vat_no: string | null; phone: string | null }
 export interface BudgetItem {
@@ -17,7 +17,7 @@ export interface BudgetItem {
 export interface Purchase {
   id: string; purchase_no: string; purchase_date: string; supplier_id: string | null; document_no: string | null
   note: string | null; recorded_by: string; created_at: string
-  status: 'reading' | 'review' | 'confirmed'; draft: ClaudeDraft | null; draft_project_id: string | null
+  status: 'reading' | 'review' | 'confirmed' | 'rejected'; draft: ClaudeDraft | null; draft_project_id: string | null
   ai_read_at: string | null; ai_error: string | null
 }
 // What the scheduled Claude task read from the uploaded documents (purchases.draft).
@@ -39,7 +39,7 @@ export interface LineChecked {
 export interface Payment {
   id: string; payment_no: string; payment_date: string; type: string; method: string; amount: number
   supplier_id: string | null; purchase_id: string | null; project_id: string | null; employee_id: string | null
-  note: string | null; recorded_by: string; created_at: string
+  note: string | null; recorded_by: string; created_at: string; cost_category?: string | null
 }
 export interface EditRequest {
   id: string; table_name: 'purchases' | 'purchase_lines' | 'payments'; record_id: string; action: 'update' | 'delete'

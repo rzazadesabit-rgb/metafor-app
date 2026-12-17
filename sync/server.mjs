@@ -2,6 +2,7 @@
 // - every minute: copies confirmed documents to Dropbox (project folder + price-database inbox)
 // - Claude reading API for the scheduled Claude task (invoices and BOQs)
 // - nightly backup to Dropbox, push notifications for over-budget purchases
+// - per-project Excel report in Dropbox (nightly + on demand)
 // - admin actions (invite employees), and applies new database changes on start
 //
 // Env: SUPABASE_URL, SUPABASE_SERVICE_KEY, DROPBOX_APP_KEY, DROPBOX_APP_SECRET, PUBLIC_URL,
@@ -13,8 +14,9 @@ import { env, SB, APP_KEY, APP_SECRET, API, AUTH, log, sb, getSecret, setSecret,
   dropboxUpload, storageGet, cors, json, readBody, clean, userFromRequest } from './common.mjs'
 import { runMigrations } from './migrate.mjs'
 import { backupTick } from './backup.mjs'
-import { vapid, overBudgetTick, notify } from './push.mjs'
+import { vapid, overBudgetTick, rejectTick, uploadTick, notify } from './push.mjs'
 import { adminApi } from './admin.mjs'
+import { runReport, reportTick } from './report.mjs'
 
 const PUBLIC_URL = env('PUBLIC_URL', '').replace(/\/$/, '')
 const SETUP_KEY = env('SETUP_KEY', '')
@@ -176,6 +178,13 @@ const server = http.createServer(async (req, res) => {
       const n = await notify({ title: 'Metafor', body: 'Bildirişlər işləyir ✓', url: `${env('APP_URL', 'https://app.metafor.az')}/` }, { userIds: [me.id] })
       return json(res, 200, { sent: n })
     }
+    if (url.pathname === '/report' && req.method === 'POST') {
+      const me = await userFromRequest(req)
+      if (!me) return json(res, 401, { error: 'Yenidən daxil olun.' })
+      const body = JSON.parse((await readBody(req, 1e4)) || '{}')
+      if (!/^[0-9a-f-]{36}$/i.test(String(body.project_id ?? ''))) return json(res, 400, { error: 'Layihə seçilməyib.' })
+      try { return json(res, 200, await runReport(body.project_id)) } catch (e) { log('report', e.message); return json(res, 500, { error: `Hesabat yaradılmadı: ${e.message.slice(0, 120)}` }) }
+    }
     if (url.pathname.startsWith('/claude/')) return claudeApi(req, res, url)
     if (url.pathname === '/' || url.pathname === '/dropbox/connect') {
       const connected = !!(await getSecret('dropbox_refresh_token'))
@@ -217,5 +226,8 @@ if (process.env.NO_SERVER !== '1') {
       if (!r.ok) { const admins = (await sb('profiles?role=eq.admin&active=is.true&select=id')).map((a) => a.id); await notify({ title: 'Metafor: ehtiyat nüsxə alınmadı', body: r.error, url: `${env('APP_URL', 'https://app.metafor.az')}/` }, { userIds: admins }).catch(() => {}) }
     })), 60e3)
     setInterval(safe('push', overBudgetTick), 60e3); setTimeout(safe('push', overBudgetTick), 15e3)
+    setInterval(safe('reject-push', rejectTick), 60e3)
+    setInterval(safe('upload-push', uploadTick), 60e3)
+    setInterval(safe('reports', reportTick), 60e3)
   }
 }

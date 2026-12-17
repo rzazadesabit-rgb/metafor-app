@@ -24,6 +24,12 @@ export default function Profile() {
   const [msg, setMsg] = useState(''); const [err, setErr] = useState('')
   if (!me) return null
 
+  async function setNotify(col: 'notify_uploads' | 'notify_over_budget', on: boolean) {
+    setErr('')
+    const { error } = await supabase.from('profiles').update({ [col]: on }).eq('id', me!.id)
+    if (error) setErr(azError(error)); else reload()
+  }
+
   async function save(e: React.FormEvent) {
     e.preventDefault(); setErr(''); setMsg('')
     if (!v.full_name.trim()) { setErr('Ad boş ola bilməz.'); return }
@@ -79,6 +85,12 @@ export default function Profile() {
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Bildirişlər</h2>
         <PushToggle />
+        <div className="notif-choices">
+          <p className="muted" style={{ margin: '12px 0 6px' }}>Hansı hallarda bildiriş gəlsin?</p>
+          <label className="check"><input type="checkbox" checked={me.notify_uploads !== false} onChange={(e) => setNotify('notify_uploads', e.target.checked)} /> Yeni faktura və ya qəbz yüklənəndə</label>
+          <label className="check"><input type="checkbox" checked={me.notify_over_budget !== false} onChange={(e) => setNotify('notify_over_budget', e.target.checked)} /> Mal büdcədən baha alınanda</label>
+          <p className="muted" style={{ margin: '6px 0 0', fontSize: '.8rem' }}>Geri qaytarılan sənədləriniz barədə bildiriş həmişə gəlir.</p>
+        </div>
       </div>
       {isAdmin && <BackupStatus />}
       <button className="secondary" onClick={() => supabase.auth.signOut()}><LogOut />Çıxış</button>

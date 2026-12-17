@@ -205,3 +205,68 @@ tfoot td { font-weight: 600; background: var(--sky-2); }
 .boq td input:not([type=checkbox]) { min-width: 0; }
 .boq td:nth-child(3) input { min-width: 260px; }
 .boq thead th { position: sticky; top: 0; background: var(--card, #fff); z-index: 1; }
+
+/* Transport block on the purchase form */
+.transport h2 { display: flex; align-items: center; gap: 8px; }
+label.check { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; margin: 0; }
+.transport input:disabled { background: #eef1f5; color: #9aa4b2; }
+
+/* Pending uploads */
+.pending-card { display: flex; gap: 16px; align-items: flex-start; }
+.pending-card.rejected { border-left: 4px solid var(--red); }
+.pending-docs { display: flex; flex-wrap: wrap; gap: 8px; flex: 0 0 auto; max-width: 260px; }
+.pending-docs a { display: block; border-radius: 10px; overflow: hidden; border: 1px solid var(--line, #dfe5ec); background: #f6f8fb; }
+.pending-docs img { display: block; width: 120px; height: 150px; object-fit: cover; }
+.doc-icon { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 120px; height: 150px; padding: 8px; text-align: center; color: var(--blue); }
+.doc-icon small { font-size: .72rem; color: var(--muted); word-break: break-all; }
+.pending-body { flex: 1; min-width: 0; }
+.pending-actions { margin-top: 12px; flex-wrap: wrap; }
+.pending-actions .btn, .pending-actions button { display: inline-flex; align-items: center; gap: 6px; }
+.btn.disabled { opacity: .5; pointer-events: none; }
+button.secondary.danger { background: var(--red-bg); color: var(--red); }
+button.secondary.danger:hover { background: #f9d6d8; }
+@media (max-width: 640px) {
+  .pending-card { flex-direction: column; }
+  .pending-docs { max-width: none; }
+  .pending-docs img, .doc-icon { width: 96px; height: 120px; }
+}
+
+/* Cost split (material / labour / transport) */
+.cost-split { margin-top: 14px; }
+.cost-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: #edf1f5; gap: 2px; }
+.cost-bar > div { min-width: 3px; }
+.c-mat { background: var(--blue); }
+.c-lab { background: #e08a1e; }
+.c-tra { background: #2f9e8f; }
+.c-oth { background: #9aa4b2; }
+.cost-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 14px; }
+.cost-figs .k { display: flex; align-items: center; gap: 7px; font-size: .85rem; color: var(--muted); }
+.cost-figs .k i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.cost-figs .v { font-size: 1.25rem; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.cost-figs .v small { font-size: .75rem; font-weight: 500; color: var(--muted); }
+.cost-figs .total { border-left: 1px solid var(--line); padding-left: 12px; }
+.year-tabs { display: inline-flex; background: #edf1f5; border-radius: 10px; padding: 3px; gap: 2px; }
+.year-tabs button { background: transparent; color: var(--muted); padding: 5px 12px; border-radius: 8px; box-shadow: none; font-weight: 600; }
+.year-tabs button.on { background: #fff; color: var(--blue-ink, #0b3a5e); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+/* Project dashboard */
+.dash { margin: 6px 0 22px; }
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.dash-tiles > div { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; box-shadow: var(--shadow); }
+.dash-tiles .k { font-size: .82rem; color: var(--muted); }
+.dash-tiles .v { font-size: 1.3rem; font-weight: 600; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.dash-tiles .bad { border-color: #f0a9ad; background: #fffafa; }
+.dash-tiles .bad .v { color: var(--red); }
+.dash-tiles .warn-t .v { color: #b26a00; }
+.dash-tiles.pay { margin-top: 10px; }
+.dash-tiles.pay > div { box-shadow: none; background: var(--sky-2, #f4f8fc); }
+.dash-note { margin: 8px 2px 0; font-size: .8rem; }
+.report-row { justify-content: space-between; align-items: center; }
+.report-row .muted { display: inline-flex; align-items: center; gap: 6px; }
+.report-row button { display: inline-flex; align-items: center; gap: 6px; }
+td.neg { color: var(--red); }
+.notif-choices { display: grid; gap: 8px; }
+
+.desc-cell { min-width: 240px; }
+.desc-cell input { width: 100%; min-width: 220px; }
+.card .card.transport { box-shadow: none; border: 1px solid var(--line, #e3e8ef); margin: 0; }

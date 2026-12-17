@@ -124,3 +124,12 @@ export function toISODate(v: unknown): string | null {
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10)
   return null
 }
+
+/** Asks before an export and says what will be in the file. */
+export function confirmExport(what: string, rows: number, opts: { project?: string; from?: string; to?: string } = {}) {
+  const d = (x?: string) => (x ? x.split('-').reverse().join('.') : '')
+  const range = opts.from || opts.to ? `${d(opts.from) || 'əvvəldən'} – ${d(opts.to) || 'bu günə qədər'}` : 'bütün tarixlər'
+  const lines = [`${what} Excel faylına çıxarılsın?`, '', `Layihə: ${opts.project || 'bütün layihələr'}`, `Tarix: ${range}`, `Sətir sayı: ${rows}`]
+  if (!rows) { window.alert('Çıxarmaq üçün sətir yoxdur. Filtrləri yoxlayın.'); return false }
+  return window.confirm(lines.join('\n'))
+}

@@ -7,9 +7,9 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
 import type { LineChecked } from '../lib/types'
-import { azn, fmtDate, pct } from '../lib/format'
-import { az } from '../lib/labels'
+import { azn, fmtDate } from '../lib/format'
 import { AlertTriangle, Camera, CalendarRange, HardHat, ScanText, Truck } from 'lucide-react'
+import CostSplit, { type CostRow } from '../components/CostSplit'
 
 export default function Home() {
   const { me, projects, budget, isAdmin } = useData()
@@ -20,19 +20,19 @@ export default function Home() {
   const [month, setMonth] = useState(0)
   const [owedSup, setOwedSup] = useState(0)
   const [owedEmp, setOwedEmp] = useState(0)
-  const [over, setOver] = useState<LineChecked[]>([])
+  const [yearly, setYearly] = useState<{ year: number; cost_type: string; net: number }[]>([])
+  const [year, setYear] = useState(new Date().getFullYear())
   const [recent, setRecent] = useState<LineChecked[]>([])
   const [drafts, setDrafts] = useState({ ready: 0, reading: 0 })
 
   useEffect(() => {
     const start = new Date(); start.setDate(1)
-    const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10)
     supabase.from('purchase_lines_checked').select('gross_total').gte('purchase_date', start.toISOString().slice(0, 10))
       .then(({ data }) => setMonth((data ?? []).reduce((a, r) => a + Number(r.gross_total), 0)))
     supabase.from('supplier_balances').select('owed').then(({ data }) => setOwedSup((data ?? []).reduce((a, r) => a + Math.max(0, Number(r.owed)), 0)))
     supabase.from('employee_balances').select('owed').then(({ data }) => setOwedEmp((data ?? []).reduce((a, r) => a + Math.max(0, Number(r.owed)), 0)))
-    supabase.from('purchase_lines_checked').select('*').eq('budget_check', 'Over budget').gte('purchase_date', since).order('purchase_date', { ascending: false }).limit(20)
-      .then(({ data }) => setOver((data as LineChecked[]) ?? []))
+    supabase.from('yearly_costs').select('year, cost_type, net')
+      .then(({ data }) => setYearly((data ?? []).map((r) => ({ year: Number(r.year), cost_type: r.cost_type, net: Number(r.net) }))))
     supabase.from('purchase_lines_checked').select('*').order('created_at', { ascending: false }).limit(10)
       .then(({ data }) => setRecent((data as LineChecked[]) ?? []))
     supabase.from('purchase_lines_checked').select('project_id, net_total').limit(20000)
@@ -63,8 +63,8 @@ export default function Home() {
       )}
       {!hidePush && push !== 'on' && push !== 'unsupported' && push !== 'denied' && (
         <div className="card push-prompt" style={{ display: push ? undefined : 'none' }}>
-          <div><strong>Büdcədən baha alışlar barədə telefona bildiriş alın</strong>
-            <div className="muted">{push === 'needs-install' ? 'Əvvəlcə app-ı ana ekrana əlavə edin, sonra ikonundan açın.' : 'Kimsə büdcədən baha mal qeyd edəndə dərhal xəbər tutacaqsınız.'}</div></div>
+          <div><strong>Yeni fakturalar və büdcədən baha alışlar barədə telefona bildiriş alın</strong>
+            <div className="muted">{push === 'needs-install' ? 'Əvvəlcə app-ı ana ekrana əlavə edin, sonra ikonundan açın.' : 'Yeni sənəd yüklənəndə və ya mal büdcədən baha alınanda dərhal xəbər tutacaqsınız.'}</div></div>
           <div className="actions" style={{ margin: 0 }}>
             <PushToggle compact onChange={setPush} />
             <button className="link-btn" onClick={() => { localStorage.setItem('hidePushPrompt', '1'); setHidePush(true) }}>Sonra</button>
@@ -82,7 +82,6 @@ export default function Home() {
         <div><div className="k"><CalendarRange />Bu ay xərclənib</div><div className="v">{azn(month)}<small>AZN</small></div></div>
         <div><div className="k"><Truck />Təchizatçılara borc</div><div className="v">{azn(owedSup)}<small>AZN</small></div></div>
         <div><div className="k"><HardHat />İşçilərə borc</div><div className="v">{azn(owedEmp)}<small>AZN</small></div></div>
-        <div className={over.length ? 'alert' : ''}><div className="k"><AlertTriangle />Büdcədən baha (30 gün)</div><div className="v">{over.length}<small>mal</small></div></div>
       </div>
 
       {pipes.length > 0 && (
@@ -106,19 +105,8 @@ export default function Home() {
         </div>
       )}
 
-      {over.length > 0 && <>
-        <h2>Büdcədən baha alınan mallar</h2>
-        <div className="alert-list">
-          {over.map((l) => (
-            <Link key={l.id} to={`/purchases/${l.purchase_id}`} className="alert-item">
-              <AlertTriangle />
-              <div><div className="what">{l.project_code} · {l.description}</div>
-                <div className="det">{azn(l.net_unit_price)} AZN/{az(l.unit)} alınıb, büdcə {azn(l.budget_unit_price)} · {Number(l.quantity)} {az(l.unit)} · {l.supplier_name} · {fmtDate(l.purchase_date)}</div></div>
-              <div className="delta">+{azn((Number(l.net_unit_price) - Number(l.budget_unit_price)) * Number(l.quantity))} AZN<div className="det" style={{ textAlign: 'right' }}>{pct(l.price_diff_pct)}</div></div>
-            </Link>
-          ))}
-        </div>
-      </>}
+      <YearCosts yearly={yearly} year={year} setYear={setYear} />
+
       <h2>Son alışlar</h2>
       <div className="table-wrap card" style={{ padding: 0 }}>
         <table>
@@ -127,6 +115,23 @@ export default function Home() {
           {recent.length === 0 && <tr><td colSpan={6} className="muted">Hələ alış yoxdur.</td></tr>}</tbody>
         </table>
       </div>
+    </div>
+  )
+}
+
+function YearCosts({ yearly, year, setYear }: { yearly: { year: number; cost_type: string; net: number }[]; year: number; setYear: (y: number) => void }) {
+  const years = [...new Set([new Date().getFullYear(), ...yearly.map((y) => y.year)])].sort((a, b) => b - a)
+  const rows: CostRow = { Materials: 0, Labour: 0, Transport: 0, Other: 0 }
+  for (const r of yearly) if (r.year === year) rows[r.cost_type as keyof CostRow] = (rows[r.cost_type as keyof CostRow] ?? 0) + r.net
+  return (
+    <div className="card">
+      <div className="actions" style={{ justifyContent: 'space-between', margin: 0 }}>
+        <h2 style={{ margin: 0 }}>Bütün layihələr: xərc növləri</h2>
+        <div className="year-tabs" role="tablist">
+          {years.map((y) => <button key={y} role="tab" aria-selected={y === year} className={y === year ? 'on' : ''} onClick={() => setYear(y)}>{y}</button>)}
+        </div>
+      </div>
+      <CostSplit costs={rows} />
     </div>
   )
 }

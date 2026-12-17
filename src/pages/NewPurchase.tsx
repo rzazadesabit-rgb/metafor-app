@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase'
 import { today, azn } from '../lib/format'
 import { round2 } from '../lib/vat'
 import { VAT_MODES, type ClaudeDraft, type VatMode } from '../lib/types'
+import { Truck } from 'lucide-react'
 import SupplierPicker from '../components/SupplierPicker'
 import LineEditor, { draftToRow, emptyLine, lineCalc, type LineDraft } from '../components/LineEditor'
 import { uploadDocuments } from '../lib/upload'
@@ -43,19 +44,30 @@ export default function NewPurchase() {
   const [paidHow, setPaidHow] = useState<PaidHow>('unpaid')
   const [payAmount, setPayAmount] = useState('')
   const [payer, setPayer] = useState(me?.id ?? '')
+  const [transportOwn, setTransportOwn] = useState(false)
+  const [transportAmount, setTransportAmount] = useState('')
+  const [docType, setDocType] = useState('Materials')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  // Transport cost on this document becomes one extra line of type "Nəqliyyat" on the main project.
+  const transportLine = useMemo<LineDraft | null>(() => {
+    const amt = Number(transportAmount)
+    if (transportOwn || !(amt > 0)) return null
+    return { ...emptyLine(lines[0]?.project_id ?? '', defaultVat), category: 'Transport', description: 'Nəqliyyat (daşınma)', unit: 'xidmət', quantity: '1', doc_unit_price: String(amt) }
+  }, [transportOwn, transportAmount, lines, defaultVat])
+  const allLines = useMemo(() => (transportLine ? [...lines, transportLine] : lines), [lines, transportLine])
+
   const totals = useMemo(() => {
     let net = 0, vat = 0, gross = 0, over = 0
-    for (const l of lines) {
+    for (const l of allLines) {
       const bi = budget.find((b) => b.id === l.budget_item_id)
       const c = lineCalc(l, bi?.unit_price)
       net += c.netTotal; vat += c.vat; gross += c.gross
       if (c.status === 'Over budget' && Number(l.quantity) && Number(l.doc_unit_price)) over++
     }
     return { net: round2(net), vat: round2(vat), gross: round2(gross), over }
-  }, [lines, budget])
+  }, [allLines, budget])
 
   useEffect(() => {
     if (!files[0]) { setPreviewUrl(''); return }
@@ -72,6 +84,7 @@ export default function NewPurchase() {
       if (e || !p) { setError(e ? azError(e) : 'Bu qaralama tapılmadı.'); setStep('confirm'); return }
       if (p.status === 'confirmed') { nav(`/purchases/${p.id}`, { replace: true }); return }
       setDraftNo(p.purchase_no)
+      setTransportOwn(!!p.transport_own); if (p.transport_amount != null) setTransportAmount(String(p.transport_amount))
       const docs = await Promise.all((p.documents ?? []).map(async (d: { id: string; storage_path: string; file_name: string }) => {
         const { data } = await supabase.storage.from('documents').createSignedUrl(d.storage_path, 3600)
         return { ...d, url: data?.signedUrl ?? '' }
@@ -116,7 +129,7 @@ export default function NewPurchase() {
     setBusy(true)
     try {
       const { data: p, error: e1 } = await supabase.from('purchases')
-        .insert({ status: 'reading', draft_project_id: proj.id, purchase_date: today() }).select().single()
+        .insert({ status: 'reading', draft_project_id: proj.id, purchase_date: today(), transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null }).select().single()
       if (e1) throw e1
       const problems = await uploadDocuments(picked, proj.code, proj.id, p.id, p.purchase_no)
       if (problems.length === picked.length) { await supabase.from('purchases').delete().eq('id', p.id); throw new Error(problems.join(' · ')) }
@@ -196,25 +209,31 @@ export default function NewPurchase() {
     if (lines.some((l) => !l.project_id || !l.description || !Number(l.quantity) || l.doc_unit_price === '')) {
       setError('Hər malın layihəsi, adı, miqdarı və qiyməti olmalıdır.'); return
     }
+    if (docNo.trim()) {
+      let q = supabase.from('purchases').select('purchase_no, purchase_date').eq('supplier_id', supplierId).ilike('document_no', docNo.trim()).eq('status', 'confirmed')
+      if (draftId) q = q.neq('id', draftId)
+      const { data: dup } = await q.limit(1)
+      if (dup?.length && !window.confirm(`Diqqət: bu təchizatçının №${docNo.trim()} sənədi artıq yazılıb (${dup[0].purchase_no}, ${dup[0].purchase_date}). Eyni fakturanı iki dəfə yazmırsınız? Yenə də yadda saxlansın?`)) return
+    }
     const amount = paidHow === 'unpaid' ? 0 : Number(payAmount || totals.gross)
     if (paidHow !== 'unpaid' && !(amount > 0)) { setError('Ödənilən məbləği daxil edin.'); return }
     setBusy(true)
     try {
       let p: { id: string; purchase_no: string }
       if (draftId) {
-        const { data: ins, error: e2 } = await supabase.from('purchase_lines').insert(lines.map((l) => ({ ...draftToRow(l), purchase_id: draftId }))).select('id')
+        const { data: ins, error: e2 } = await supabase.from('purchase_lines').insert(allLines.map((l) => ({ ...draftToRow(l), purchase_id: draftId }))).select('id')
         if (e2) throw e2
         const { data: up, error: e1 } = await supabase.from('purchases')
-          .update({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, status: 'confirmed' })
+          .update({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, status: 'confirmed', transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null, reject_reason: null })
           .eq('id', draftId).neq('status', 'confirmed').select().single()
         if (e1 || !up) { await supabase.from('purchase_lines').delete().in('id', (ins ?? []).map((x) => x.id)); throw e1 ?? new Error('Bu alış artıq təsdiqlənib.') }
         p = up
       } else {
         const { data: created, error: e1 } = await supabase.from('purchases')
-          .insert({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null })
+          .insert({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null })
           .select().single()
         if (e1) throw e1
-        const { error: e2 } = await supabase.from('purchase_lines').insert(lines.map((l) => ({ ...draftToRow(l), purchase_id: created.id })))
+        const { error: e2 } = await supabase.from('purchase_lines').insert(allLines.map((l) => ({ ...draftToRow(l), purchase_id: created.id })))
         if (e2) { await supabase.from('purchases').delete().eq('id', created.id); throw e2 }
         p = created
       }
@@ -244,6 +263,20 @@ export default function NewPurchase() {
 
   if (draftId && step !== 'confirm') return <p className="muted">Yüklənir…</p>
 
+  const transportCard = (
+        <div className="card transport">
+          <h2 style={{ marginTop: 0 }}><Truck size={18} /> Nəqliyyat</h2>
+          <p className="muted" style={{ marginTop: 0 }}>Bu malların daşınmasına nə qədər pul xərcləndi?</p>
+          <div className="row" style={{ alignItems: 'center' }}>
+            <div className="field" style={{ maxWidth: 220 }}>
+              <input type="number" step="any" inputMode="decimal" placeholder="Məbləğ, AZN" disabled={transportOwn}
+                value={transportOwn ? '' : transportAmount} onChange={(e) => setTransportAmount(e.target.value)} />
+            </div>
+            <label className="check"><input type="checkbox" checked={transportOwn} onChange={(e) => setTransportOwn(e.target.checked)} /> Öz işçilərimiz öz maşını ilə daşıyıb</label>
+          </div>
+        </div>
+  )
+
   if (step === 'upload') return (
     <div>
       <h1>Yeni alış</h1>
@@ -256,8 +289,9 @@ export default function NewPurchase() {
           <div className="muted">Bütün mallar üçün istifadə olunur və malları layihə büdcəsi ilə tutuşdurmağa kömək edir. Sonra hər mal üçün ayrıca dəyişə bilərsiniz.</div>
         </div>
         {error && <div className="error">{error}</div>}
+        <div style={{ marginBottom: 12 }}>{transportCard}</div>
         <h2 style={{ marginTop: 6 }}>🤖 Sənədi yükləyin, Claude oxusun</h2>
-        <p className="muted" style={{ marginTop: 0 }}>Heç nə doldurmağa ehtiyac yoxdur. Claude sənədi iş saatlarında bir saat ərzində oxuyur, sonra siz və ya başqası "Təsdiq gözləyənlər" səhifəsində yoxlayıb təsdiqləyir.</p>
+        <p className="muted" style={{ marginTop: 0 }}>Heç nə doldurmağa ehtiyac yoxdur. Claude sənədi sabah səhər saat 07:00-da oxuyur, sonra siz və ya başqası "Təsdiq gözləyənlər" səhifəsində yoxlayıb təsdiqləyir.</p>
         <label className="upload-drop">
           <strong>📷 Fakturanın şəklini çəkin</strong>
           <span className="muted">{busy ? 'Göndərilir…' : 'Şəkil serverə yüklənir və Claude-a göndərilir.'}</span>
@@ -365,6 +399,12 @@ export default function NewPurchase() {
             {VAT_MODES.map((m) => <option key={m} value={m}>{az(m)}</option>)}
           </select>
         </div>
+        <div className="field" style={{ maxWidth: 260 }}><label>Xərc növü</label>
+          <select value={docType} onChange={(e) => { const v = e.target.value; setDocType(v); setLines(lines.map((l) => ({ ...l, category: v }))) }}>
+            <option value="Materials">Material</option><option value="Labour">İşçilik</option><option value="Transport">Nəqliyyat</option><option value="Other">Digər</option>
+          </select>
+          <div className="muted">Bütün mallara tətbiq olunur. Ayrıca nəqliyyat fakturasıdırsa "Nəqliyyat" seçin.</div>
+        </div>
       </div>
 
       {lines.map((l, i) => (
@@ -373,6 +413,8 @@ export default function NewPurchase() {
           onRemove={lines.length > 1 ? () => setLines(lines.filter((_, j) => j !== i)) : undefined} />
       ))}
       <button type="button" className="secondary" onClick={addLine}>+ Mal əlavə et</button>
+
+      {docType !== 'Transport' && transportCard}
 
       <div className="card" style={{ marginTop: 14 }}>
         <div><strong>Cəmi: {azn(totals.gross)} AZN</strong> <span className="muted">(ƏDV-siz {azn(totals.net)}, ƏDV {azn(totals.vat)})</span></div>

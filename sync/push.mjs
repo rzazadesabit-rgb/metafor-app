@@ -49,8 +49,47 @@ export async function overBudgetTick() {
     const body = lines.length === 1
       ? `${f.description}: ${money(f.net_unit_price)} AZN/${f.unit} (büdcə ${money(f.budget_unit_price)}, +${Math.round(f.price_diff_pct * 100)}%). Artıq xərc ${money(extra)} AZN.`
       : `${lines.length} mal büdcədən baha alınıb, artıq xərc ${money(extra)} AZN. İlki: ${f.description} +${Math.round(f.price_diff_pct * 100)}%.`
-    const n = await notify({ title: `⚠️ Büdcədən baha · ${f.project_code}`, body: `${body}${f.supplier_name ? ` (${f.supplier_name})` : ''}`, url: `${APP_URL}/purchases/${pid}`, tag: `over-${pid}` })
+    const n = await notify({ title: `⚠️ Büdcədən baha · ${f.project_code}`, body: `${body}${f.supplier_name ? ` (${f.supplier_name})` : ''}`, url: `${APP_URL}/purchases/${pid}`, tag: `over-${pid}` }, { userIds: await optedIn('notify_over_budget') })
     log('over-budget push', f.purchase_no, lines.length, 'lines ->', n, 'devices')
   }
   await setSecret('push_last_line_at', rows.at(-1).created_at)
+}
+
+// Tell the uploader when an admin sends their upload back.
+export async function rejectTick() {
+  let since = await getSecret('push_last_reject_at')
+  if (!since) { await setSecret('push_last_reject_at', new Date().toISOString()); return }
+  const rows = await sb(`purchases?status=eq.rejected&rejected_at=gt.${encodeURIComponent(since)}&order=rejected_at.asc&limit=50` +
+    '&select=id,purchase_no,recorded_by,reject_reason,rejected_at,projects:draft_project_id(code)')
+  for (const r of rows) {
+    const n = await notify({ title: `↩️ Sənəd geri qaytarıldı · ${r.purchase_no}`, body: r.reject_reason || 'Admin sənədi geri qaytardı.', url: `${APP_URL}/pending`, tag: `reject-${r.id}` }, { userIds: [r.recorded_by] })
+    log('reject push', r.purchase_no, '->', n, 'devices')
+  }
+  if (rows.length) await setSecret('push_last_reject_at', rows.at(-1).rejected_at)
+}
+
+// People who keep a notification type switched on (Profilim → Bildirişlər).
+async function optedIn(column, except = null) {
+  const rows = await sb(`profiles?active=is.true&${column}=is.true&select=id`)
+  return rows.map((r) => r.id).filter((id) => id !== except)
+}
+
+// A new invoice/receipt was uploaded or recorded: tell everyone who wants to know (not the uploader).
+export async function uploadTick() {
+  let since = await getSecret('push_last_upload_at')
+  if (!since) { await setSecret('push_last_upload_at', new Date().toISOString()); return }
+  const settled = new Date(Date.now() - 30e3).toISOString()   // give the app time to attach the files
+  const rows = await sb(`purchases?created_at=gt.${encodeURIComponent(since)}&created_at=lt.${encodeURIComponent(settled)}&order=created_at.asc&limit=50` +
+    '&select=id,purchase_no,status,created_at,recorded_by,profiles:recorded_by(full_name),projects:draft_project_id(code),documents(id)')
+  for (const r of rows) {
+    if (r.status === 'confirmed' && !r.documents?.length) continue   // typed in by hand, no document
+    const ids = await optedIn('notify_uploads', r.recorded_by)
+    if (!ids.length) continue
+    const who = r.profiles?.full_name || 'Kimsə'
+    const where = r.projects?.code ? ` (${r.projects.code})` : ''
+    const n = await notify({ title: `📄 Yeni sənəd · ${r.purchase_no}`, body: `${who} yeni faktura yüklədi${where}.`,
+      url: r.status === 'confirmed' ? `${APP_URL}/purchases/${r.id}` : `${APP_URL}/pending`, tag: `upload-${r.id}` }, { userIds: ids })
+    log('upload push', r.purchase_no, '->', n, 'devices')
+  }
+  if (rows.length) await setSecret('push_last_upload_at', rows.at(-1).created_at)
 }

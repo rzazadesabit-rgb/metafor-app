@@ -25,7 +25,7 @@ export default function PaymentForm() {
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; supplier_id: string | null; purchase_date: string }[]>([])
   const [v, setV] = useState({
     payment_date: today(), type: 'Payment', method: 'Cash', amount: '', supplier_id: '', purchase_id: sp.get('purchase') ?? '',
-    project_id: '', employee_id: '', note: '',
+    project_id: '', employee_id: '', note: '', cost_category: '',
   })
   const [reason, setReason] = useState('')
   const [err, setErr] = useState('')
@@ -44,7 +44,7 @@ export default function PaymentForm() {
       if (!data) return
       setExisting(data)
       setV({ payment_date: data.payment_date, type: data.type, method: data.method, amount: String(data.amount), supplier_id: data.supplier_id ?? '',
-        purchase_id: data.purchase_id ?? '', project_id: data.project_id ?? '', employee_id: data.employee_id ?? '', note: data.note ?? '' })
+        purchase_id: data.purchase_id ?? '', project_id: data.project_id ?? '', employee_id: data.employee_id ?? '', note: data.note ?? '', cost_category: data.cost_category ?? '' })
     })
   }, [id])
 
@@ -68,10 +68,12 @@ export default function PaymentForm() {
     if (!(Number(v.amount) > 0)) { setErr('Sıfırdan böyük məbləğ daxil edin.'); return }
     if (!isReimb && !v.supplier_id) { setErr('Təchizatçı seçin.'); return }
     if (needsEmployee && !employeeId) { setErr('İşçini seçin.'); return }
+    const direct = v.type === 'Payment' && !v.purchase_id && v.cost_category ? v.cost_category : null
+    if (direct && !v.project_id) { setErr('Birbaşa xərc üçün layihəni seçin.'); return }
     const row = {
       payment_date: v.payment_date, type: v.type, method: isReimb && v.method === 'Employee own money' ? 'Cash' : v.method,
       amount: Number(v.amount), supplier_id: isReimb ? null : v.supplier_id || null, purchase_id: isReimb ? null : v.purchase_id || null,
-      project_id: v.project_id || null, employee_id: needsEmployee ? employeeId : null, note: v.note || null,
+      project_id: v.project_id || null, employee_id: needsEmployee ? employeeId : null, note: v.note || null, cost_category: direct,
     }
     setBusy(true)
     if (editing && existing) {
@@ -123,6 +125,18 @@ export default function PaymentForm() {
             <div className="field"><label>Layihə (istəyə bağlı)</label><select value={v.project_id} onChange={set('project_id')}><option value="">—</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></div>
           </div>
         </>}
+        {v.type === 'Payment' && !v.purchase_id && (
+          <div className="field"><label>Bu ödəniş nə üçündür?</label>
+            <select value={v.cost_category} onChange={set('cost_category')}>
+              <option value="">Alış(lar) üçün ödəniş (fakturası ayrıca yazılıb)</option>
+              <option value="Labour">İşçilik: usta / briqada (birbaşa xərc)</option>
+              <option value="Transport">Nəqliyyat: sürücü / daşınma (birbaşa xərc)</option>
+              <option value="Materials">Material, fakturasız (birbaşa xərc)</option>
+              <option value="Other">Digər birbaşa xərc</option>
+            </select>
+            {v.cost_category && <div className="muted">Bu məbləğ layihənin {az(v.cost_category === 'Materials' ? 'Materials' : v.cost_category)} xərcinə yazılacaq. Ustanı və ya sürücünü "Təchizatçı" kimi seçin.</div>}
+          </div>
+        )}
         <div className="field"><label>Qeyd</label><textarea value={v.note} onChange={set('note')} /></div>
         {editing && !isAdmin && <div className="field"><label>Dəyişikliyin səbəbi (adminə göndərilir)</label><input value={reason} onChange={(e) => setReason(e.target.value)} /></div>}
         <div className="actions">

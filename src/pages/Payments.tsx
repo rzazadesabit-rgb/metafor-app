@@ -5,7 +5,7 @@ import { useData } from '../lib/data'
 import type { Payment } from '../lib/types'
 import { PAYMENT_METHODS, PAYMENT_TYPES } from '../lib/types'
 import { azn, fmtDate } from '../lib/format'
-import { exportRows } from '../lib/excel'
+import { confirmExport, exportRows } from '../lib/excel'
 import { az } from '../lib/labels'
 
 export default function Payments() {
@@ -31,6 +31,7 @@ export default function Payments() {
   const total = rows.reduce((a, r) => a + Number(r.amount), 0)
 
   function exportXlsx() {
+    if (!confirmExport('Ödənişlər', rows.length, { from: f.from, to: f.to })) return
     exportRows(`metafor-odenisler-${new Date().toISOString().slice(0, 10)}.xlsx`, 'Ödənişlər', [
       { header: 'Ödəniş №', key: 'payment_no', width: 12 }, { header: 'Tarix', key: 'date', width: 12 }, { header: 'Növ', key: 'type', width: 15 },
       { header: 'Təchizatçı', key: 'supplier', width: 26 }, { header: 'Alış №', key: 'purchase_no', width: 12 }, { header: 'Layihə kodu', key: 'project', width: 12 },

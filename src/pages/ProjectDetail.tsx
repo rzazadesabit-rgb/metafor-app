@@ -8,6 +8,9 @@ import { readWorkbook } from '../lib/excel'
 import { openDocument } from '../lib/upload'
 import { az, azError } from '../lib/labels'
 import BoqImport from '../components/BoqImport'
+import CostSplit from '../components/CostSplit'
+import { serverCall } from '../lib/server'
+import { FileSpreadsheet, RefreshCw } from 'lucide-react'
 
 const pick = (row: Record<string, unknown>, ...names: string[]) => {
   for (const n of names) {
@@ -27,11 +30,18 @@ export default function ProjectDetail() {
   const [edit, setEdit] = useState(false)
   const [pv, setPv] = useState({ code: '', name: '', client: '', status: 'Active' })
   const [nb, setNb] = useState({ item_code: '', description: '', unit: 'ədəd', quantity: '', unit_price: '' })
+  const [dash, setDash] = useState<Record<string, number> | null>(null)
+  const [report, setReport] = useState<{ busy: boolean; info: string }>({ busy: false, info: '' })
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
 
   const load = useCallback(() => {
     supabase.from('purchase_lines_checked').select('*').eq('project_id', id).then(({ data }) => setLines((data as LineChecked[]) ?? []))
+    supabase.from('project_dashboard').select('*').eq('project_id', id).maybeSingle().then(({ data }) => setDash(data ? Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Number(v) || 0])) : null))
+    supabase.from('system_status').select('value').eq('key', `report:${id}`).maybeSingle().then(({ data }) => {
+      const v = data?.value as { at?: string; path?: string } | undefined
+      if (v?.at) setReport((r) => ({ ...r, info: `Son yenilənmə: ${new Date(v.at!).toLocaleString('az-AZ')}` }))
+    })
     supabase.from('documents').select('*').eq('project_id', id).order('created_at', { ascending: false }).then(({ data }) => setDocs(data ?? []))
   }, [id])
   useEffect(() => { load() }, [load])
@@ -45,6 +55,16 @@ export default function ProjectDetail() {
     return { qty, net, avg: qty ? net / qty : null, maxPrice: ls.length ? Math.max(...ls.map((l) => Number(l.net_unit_price))) : null }
   }
   const notInBudget = lines.filter((l) => !l.budget_item_id)
+  const topOver = items.map((b) => { const u = usage(b.id); return { b, u, extra: u.net - u.qty * Number(b.unit_price) } })
+    .filter((x) => x.extra > 0.005).sort((a, c) => c.extra - a.extra).slice(0, 5)
+
+  async function refreshReport() {
+    setReport({ busy: true, info: '' })
+    try {
+      const r = await serverCall('/report', { project_id: id }) as { path: string }
+      setReport({ busy: false, info: `Yeniləndi: Dropbox → ${r.path}` })
+    } catch (x) { setReport({ busy: false, info: azError(x) }) }
+  }
 
   async function saveProject() {
     const { error } = await supabase.from('projects').update({ code: pv.code, name: pv.name, client: pv.client || null, status: pv.status }).eq('id', project!.id)
@@ -115,6 +135,45 @@ export default function ProjectDetail() {
       {msg && <div className="notice">{msg}</div>}
       {err && <div className="error">{err}</div>}
 
+      {dash && (
+        <section className="dash">
+          <div className="dash-tiles">
+            <div><div className="k">Büdcə</div><div className="v">{azn(dash.budget_net)}</div></div>
+            <div><div className="k">Xərclənib</div><div className="v">{azn(dash.cost_net)}</div>
+              <div className="muted">{dash.budget_net > 0 ? `büdcənin ${Math.round((dash.cost_net / dash.budget_net) * 100)}%-i` : 'büdcə yoxdur'}</div></div>
+            <div className={dash.budget_net - dash.cost_net < 0 ? 'bad' : ''}><div className="k">Qalıq</div><div className="v">{azn(dash.budget_net - dash.cost_net)}</div></div>
+            <div className={dash.overrun_net > 0 ? 'bad' : ''}><div className="k">Büdcə aşımı (baha alınıb)</div><div className="v">{azn(dash.overrun_net)}</div></div>
+          </div>
+          <p className="muted dash-note">Bütün məbləğlər AZN-dir. Büdcə, xərc və aşım ƏDV-siz, ödənişlər ƏDV daxil.</p>
+          <div className="dash-tiles pay">
+            <div><div className="k">Nağd ödənilib</div><div className="v">{azn(dash.paid_cash)}</div></div>
+            <div><div className="k">Bank köçürməsi</div><div className="v">{azn(dash.paid_bank)}</div></div>
+            <div><div className="k">İşçilərin öz pulu</div><div className="v">{azn(dash.paid_employee)}</div></div>
+            <div className={dash.unpaid > 0.005 ? 'warn-t' : ''}><div className="k">Borc (ödənilməyib)</div><div className="v">{azn(Math.max(0, dash.unpaid))}</div></div>
+          </div>
+          <div className="card" style={{ marginTop: 12 }}>
+            <h3 style={{ margin: 0 }}>Xərc növləri</h3>
+            <CostSplit costs={{ Materials: dash.materials_net, Labour: dash.labour_net, Transport: dash.transport_net, Other: dash.other_net }} />
+          </div>
+          {topOver.length > 0 && (
+            <div className="card">
+              <h3 style={{ marginTop: 0 }}>Ən çox aşan 5 büdcə sətri</h3>
+              <div className="table-wrap"><table>
+                <thead><tr><th>Kod</th><th>Ad</th><th className="num">Alınan miqdar</th><th className="num">Büdcə ilə olmalı idi</th><th className="num">Faktiki</th><th className="num">Fərq</th></tr></thead>
+                <tbody>{topOver.map(({ b, u, extra }) => (
+                  <tr key={b.id} className="over"><td>{b.item_code}</td><td>{b.description}</td><td className="num">{u.qty} {az(b.unit)}</td>
+                    <td className="num">{azn(u.qty * Number(b.unit_price))}</td><td className="num">{azn(u.net)}</td><td className="num"><b>+{azn(extra)}</b></td></tr>
+                ))}</tbody>
+              </table></div>
+            </div>
+          )}
+          <div className="actions report-row">
+            <span className="muted"><FileSpreadsheet size={16} /> Excel hesabatı Dropbox-da layihə qovluğundadır və hər gecə yenilənir. {report.info}</span>
+            <button className="secondary" disabled={report.busy} onClick={refreshReport}><RefreshCw size={15} /> {report.busy ? 'Yenilənir…' : 'İndi yenilə'}</button>
+          </div>
+        </section>
+      )}
+
       <div className="actions" style={{ justifyContent: 'space-between' }}>
         <h2>Büdcə / təklif (qiymətlər ƏDV-siz)</h2>
         {isAdmin && <label className="btn secondary" style={{ margin: 0, color: 'var(--blue)' }} title="Sadə şablon: Mal kodu, Malın adı, Vahid, Büdcə miqdarı, Büdcə vahid qiyməti">Şablon Excel idxalı<input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => importBudget(e.target.files?.[0])} /></label>}
@@ -122,7 +181,7 @@ export default function ProjectDetail() {
       {isAdmin && <BoqImport projectId={project.id} projectCode={project.code} existingCodes={new Set(items.map((b) => b.item_code))} onDone={reload} />}
       <div className="table-wrap card" style={{ padding: 0 }}>
         <table>
-          <thead><tr><th>Kod</th><th>Ad</th><th>Vahid</th><th className="num">Büdcə miqdarı</th><th className="num">Büdcə qiyməti</th><th className="num">Büdcə cəmi</th><th className="num">Alınan miqdar</th><th className="num">Orta ödənilən qiymət</th><th className="num">Xərclənib (ƏDV-siz)</th><th></th></tr></thead>
+          <thead><tr><th>Kod</th><th>Ad</th><th>Vahid</th><th className="num">Büdcə miqdarı</th><th className="num">Büdcə qiyməti</th><th className="num">Büdcə cəmi</th><th className="num">Alınan miqdar</th><th className="num">Orta ödənilən qiymət</th><th className="num">Xərclənib (ƏDV-siz)</th><th className="num">Qalıq</th><th></th></tr></thead>
           <tbody>
             {items.map((b) => {
               const u = usage(b.id)
@@ -131,7 +190,7 @@ export default function ProjectDetail() {
               return (
                 <tr key={b.id} className={overQty || overPrice ? 'over' : ''}>
                   <td>{b.item_code}</td>
-                  <td title={[b.section, b.brand].filter(Boolean).join(' · ')}>{isAdmin ? <input defaultValue={b.description} onBlur={(e) => e.target.value !== b.description && updateItem(b.id, 'description', e.target.value)} /> : b.description}</td>
+                  <td className="desc-cell" title={[b.section, b.brand].filter(Boolean).join(' · ')}>{isAdmin ? <input defaultValue={b.description} onBlur={(e) => e.target.value !== b.description && updateItem(b.id, 'description', e.target.value)} /> : b.description}</td>
                   <td>{az(b.unit)}</td>
                   <td className="num">{isAdmin ? <input style={{ width: 90 }} type="number" step="any" defaultValue={b.quantity} onBlur={(e) => Number(e.target.value) !== Number(b.quantity) && updateItem(b.id, 'quantity', e.target.value)} /> : Number(b.quantity)}</td>
                   <td className="num">{isAdmin ? <input style={{ width: 90 }} type="number" step="any" defaultValue={b.unit_price} onBlur={(e) => Number(e.target.value) !== Number(b.unit_price) && updateItem(b.id, 'unit_price', e.target.value)} /> : azn(b.unit_price)}</td>
@@ -139,13 +198,14 @@ export default function ProjectDetail() {
                   <td className="num">{u.qty || ''}{overQty && <span className="pill over" style={{ marginLeft: 4 }}>miqdar artıqdır</span>}</td>
                   <td className="num">{azn(u.avg)}{u.avg != null && Number(b.unit_price) > 0 && <span className="muted"> ({pct(u.avg / Number(b.unit_price) - 1)})</span>}</td>
                   <td className="num">{u.net ? azn(u.net) : ''}</td>
+                  <td className={`num${Number(b.quantity) * Number(b.unit_price) - u.net < 0 ? ' neg' : ''}`}>{u.net ? azn(Number(b.quantity) * Number(b.unit_price) - u.net) : ''}</td>
                   <td>{isAdmin && <button className="small secondary" onClick={() => deleteItem(b.id)}>Sil</button>}</td>
                 </tr>
               )
             })}
-            {items.length === 0 && <tr><td colSpan={10} className="muted">Hələ büdcə maddəsi yoxdur.{isAdmin ? ' Aşağıda əlavə edin və ya Excel faylı idxal edin.' : ''}</td></tr>}
+            {items.length === 0 && <tr><td colSpan={11} className="muted">Hələ büdcə maddəsi yoxdur.{isAdmin ? ' Aşağıda əlavə edin və ya Excel faylı idxal edin.' : ''}</td></tr>}
           </tbody>
-          <tfoot><tr><td colSpan={5}>Cəmi</td><td className="num">{azn(items.reduce((a, b) => a + Number(b.quantity) * Number(b.unit_price), 0))}</td><td></td><td></td><td className="num">{azn(lines.filter((l) => l.budget_item_id).reduce((a, l) => a + Number(l.net_total), 0))}</td><td></td></tr></tfoot>
+          <tfoot><tr><td colSpan={5}>Cəmi</td><td className="num">{azn(items.reduce((a, b) => a + Number(b.quantity) * Number(b.unit_price), 0))}</td><td></td><td></td><td className="num">{azn(lines.filter((l) => l.budget_item_id).reduce((a, l) => a + Number(l.net_total), 0))}</td><td></td><td></td></tr></tfoot>
         </table>
       </div>
       {isAdmin && (

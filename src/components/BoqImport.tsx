@@ -38,7 +38,7 @@ export default function BoqImport({ projectId, projectCode, existingCodes, onDon
         if (up.error) throw up.error
         const ins = await supabase.from('boq_imports').insert({ project_id: projectId, storage_path: path, file_name: file.name, status: 'reading' })
         if (ins.error) throw ins.error
-        setMsg('Fayl yükləndi. Claude onu növbəti iş saatında oxuyacaq (B.e.–Şənbə, 09:00–19:00). Hazır olanda burada "Yoxlamağa hazırdır" görünəcək.')
+        setMsg('Fayl yükləndi. Claude onu sabah səhər saat 07:00-da oxuyacaq. Hazır olanda burada "Yoxlamağa hazırdır" görünəcək.')
         load()
       }
     } catch (x) { setErr(azError(x)) } finally { setBusy(false) }
