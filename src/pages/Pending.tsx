@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { FileText, RefreshCw, Send, Trash2, Undo2, Upload } from 'lucide-react'
+import { FileText, Trash2, Undo2, Upload } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
 import type { Purchase } from '../lib/types'
@@ -46,14 +46,6 @@ export default function Pending() {
     if (error) return fail(error)
     if (r.documents.length) await supabase.storage.from('documents').remove(r.documents.map((d) => d.storage_path))
     done(`${r.purchase_no} silindi.`)
-  }
-
-  // Send (again) to Claude: clears what was read, so the next morning run reads it.
-  async function resend(r: Row) {
-    setBusy(r.id)
-    const { error } = await supabase.from('purchases').update({ status: 'reading', draft: null, ai_error: null, ai_read_at: null, reject_reason: null, rejected_at: null, rejected_by: null, read_requested_at: new Date().toISOString() }).eq('id', r.id)
-    if (error) return fail(error)
-    done(`${r.purchase_no} Claude-a göndərildi. Sabah səhər saat 07:00-da oxunacaq.`)
   }
 
   // Replace the files (wrong document or a bad photo) and send to Claude again.
@@ -116,7 +108,7 @@ export default function Pending() {
             <div className="pending-body">
               <strong>{r.purchase_no}</strong> · {proj ? `${proj.code} · ${proj.name}` : 'Layihə seçilməyib'}
               <div className="muted">{who?.full_name} yükləyib, {fmtDate(r.created_at)}</div>
-              {rejected && <div style={{ marginTop: 6 }}><span className="pill over">Geri qaytarılıb</span> {r.reject_reason}<div className="muted">Faylı dəyişin və ya yenidən Claude-a göndərin.</div></div>}
+              {rejected && <div style={{ marginTop: 6 }}><span className="pill over">Geri qaytarılıb</span> {r.reject_reason}<div className="muted">Faylı dəyişin (Claude səhər 07:00-da yenidən oxuyacaq) və ya özünüz doldurun.</div></div>}
               {ready && !r.ai_error && d && (
                 <div style={{ marginTop: 6 }}>
                   <span className="pill ok">Yoxlamağa hazırdır</span>{' '}
@@ -132,7 +124,6 @@ export default function Pending() {
                   <input type="file" accept="image/*,application/pdf" multiple style={{ display: 'none' }} disabled={working}
                     onChange={(e) => { replace(r, Array.from(e.target.files ?? [])); e.target.value = '' }} />
                 </label>
-                {r.status !== 'reading' && <button className="secondary" disabled={working} onClick={() => resend(r)}>{ready ? <RefreshCw size={15} /> : <Send size={15} />} {ready ? 'Claude yenidən oxusun' : 'Claude-a göndər'}</button>}
                 {isAdmin && !rejected && <button className="secondary" disabled={working} onClick={() => reject(r)}><Undo2 size={15} /> Geri qaytar</button>}
                 <button className="secondary danger" disabled={working} onClick={() => remove(r)}><Trash2 size={15} /> Sil</button>
               </div>
