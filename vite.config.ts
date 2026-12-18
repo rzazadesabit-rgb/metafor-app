@@ -1,8 +1,14 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+import { readFileSync } from 'node:fs'
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }
+
+// Shown at the bottom of the "Digər" page: version + build time (Baku)
+const built = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 16).replace('T', ' ')
 
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(`${pkg.version} · ${built}`) },
   plugins: [
     react(),
     VitePWA({

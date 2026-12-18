@@ -19,6 +19,7 @@ export default function More() {
         {links.map(([to, label, Icon]) => <Link key={to} to={to}><Icon />{label}<ChevronRight className="chev" /></Link>)}
       </div>
       <button className="secondary" onClick={() => supabase.auth.signOut()}>Çıxış</button>
+      <p className="muted" style={{ textAlign: 'center', marginTop: 24, fontSize: 13 }}>Versiya {__APP_VERSION__}</p>
     </div>
   )
 }
