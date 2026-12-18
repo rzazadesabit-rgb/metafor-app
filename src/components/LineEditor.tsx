@@ -48,7 +48,7 @@ export default function LineEditor({ line, index, onChange, onRemove }: {
     onChange({ ...line, ...patch, check })
   }
   const ck = (k: keyof NonNullable<LineDraft['check']>) => (line.check?.[k] ? 'field uncertain' : 'field')
-  const filled = Number(line.quantity) && Number(line.doc_unit_price)
+  const filled = Boolean(Number(line.quantity) && Number(line.doc_unit_price))
 
   const [more, setMore] = useState(false)
   const proj = projects.find((p) => p.id === line.project_id)

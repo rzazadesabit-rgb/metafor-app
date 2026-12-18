@@ -296,6 +296,15 @@ button.icon-only { padding: 6px 8px; }
 .lc-sum-v { padding: 7px 0; font-weight: 700; text-align: right; white-space: nowrap; }
 .line-card.compact .link-btn { font-size: .82rem; color: var(--muted, #66788a); padding: 2px 0; }
 .line-card.compact .warn { margin: 2px 0 6px; }
+/* layout follows the card's own width (on desktop the card can be narrow next to the document preview) */
+.line-card.compact { container-type: inline-size; }
+@container (max-width: 620px) {
+  .lc-grid { grid-template-columns: 1fr 1fr 1fr; }
+  .lc-grid .lc-name { grid-column: 1 / -1; }
+  .lc-grid .lc-sum { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
+  .lc-grid2, .lc-more { grid-template-columns: 1fr 1fr; }
+  .lc-grid2 > :first-child { grid-column: 1 / -1; }
+}
 @media (max-width: 640px) {
   .lc-grid { grid-template-columns: 1fr 1fr 1fr; }
   .lc-grid .lc-name { grid-column: 1 / -1; }
