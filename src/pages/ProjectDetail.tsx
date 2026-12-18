@@ -1,3 +1,5 @@
+import UnitSelect from '../components/UnitSelect'
+import { normUnit } from '../lib/units'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -102,7 +104,7 @@ export default function ProjectDetail() {
           project_id: id,
           item_code: String(pick(r, 'Mal kodu', 'Kod', 'Item Code', 'Code') ?? '').trim(),
           description: String(pick(r, 'Malın adı', 'Ad', 'Item Description', 'Description', 'Item') ?? '').trim(),
-          unit: String(pick(r, 'Vahid', 'Unit') ?? 'ədəd').trim(),
+          unit: normUnit(String(pick(r, 'Vahid', 'Unit') ?? 'ədəd')),
           quantity: Number(pick(r, 'Büdcə miqdarı', 'Miqdar', 'Budget Qty', 'Qty', 'Quantity')) || 0,
           unit_price: Number(pick(r, 'Büdcə vahid qiyməti', 'Vahid qiymət', 'Qiymət', 'Budget Unit Price', 'Unit Price', 'Price')) || 0,
         }))
@@ -212,7 +214,7 @@ export default function ProjectDetail() {
         <form className="card row" onSubmit={addItem} style={{ alignItems: 'flex-end' }}>
           <div><label>Mal kodu</label><input value={nb.item_code} onChange={(e) => setNb({ ...nb, item_code: e.target.value })} required /></div>
           <div style={{ flexGrow: 3 }}><label>Ad</label><input value={nb.description} onChange={(e) => setNb({ ...nb, description: e.target.value })} required /></div>
-          <div style={{ flexBasis: 80 }}><label>Vahid</label><input value={nb.unit} onChange={(e) => setNb({ ...nb, unit: e.target.value })} /></div>
+          <div style={{ flexBasis: 80 }}><label>Vahid</label><UnitSelect value={nb.unit} onChange={(v) => setNb({ ...nb, unit: v })} /></div>
           <div style={{ flexBasis: 100 }}><label>Miqdar</label><input type="number" step="any" value={nb.quantity} onChange={(e) => setNb({ ...nb, quantity: e.target.value })} /></div>
           <div style={{ flexBasis: 120 }}><label>Vahid qiymət</label><input type="number" step="any" value={nb.unit_price} onChange={(e) => setNb({ ...nb, unit_price: e.target.value })} /></div>
           <div style={{ flexGrow: 0 }}><button>Əlavə et</button></div>

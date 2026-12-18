@@ -1,3 +1,4 @@
+import { normUnit } from '../lib/units'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../lib/data'
@@ -128,7 +129,7 @@ export default function NewPurchase() {
         if (l.unsure) { c.description = true; c.quantity = true; c.doc_unit_price = true; c.unit = true }
         if (bi) c.budget_item_id = true
         const base = emptyLine(pid, vat)
-        return { ...base, description: l.description, brand: l.brand ?? '', unit: l.unit || base.unit, vat_rate: rate ?? base.vat_rate,
+        return { ...base, description: l.description, brand: l.brand ?? '', unit: normUnit(l.unit || base.unit), vat_rate: rate ?? base.vat_rate,
           quantity: String(l.quantity), doc_unit_price: String(l.unit_price), budget_item_id: bi?.id ?? '', check: c }
       }) : [emptyLine(pid, vat)])
       setStep('confirm')
@@ -199,7 +200,7 @@ export default function NewPurchase() {
       if (!l.sure || photo) { c.description = true; c.quantity = true; c.doc_unit_price = true; c.unit = true }
       if (bi) c.budget_item_id = true
       return {
-        ...emptyLine(projectId, vat), description: l.description, unit: l.unit,
+        ...emptyLine(projectId, vat), description: l.description, unit: normUnit(l.unit),
         quantity: String(l.quantity), doc_unit_price: String(l.unitPrice), budget_item_id: bi?.id ?? '', check: c,
       }
     }) : [emptyLine(projectId, vat)])

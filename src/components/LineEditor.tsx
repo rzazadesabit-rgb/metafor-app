@@ -1,3 +1,4 @@
+import UnitSelect from './UnitSelect'
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useData } from '../lib/data'
@@ -73,7 +74,7 @@ export default function LineEditor({ line, index, onChange, onRemove }: {
       <div className="lc-grid">
         <div className={`${ck('description')} lc-name`}><label>Malın adı</label><input value={line.description} required onChange={(e) => set({ description: e.target.value })} /></div>
         <div className={ck('quantity')}><label>Miqdar</label><input type="number" step="any" inputMode="decimal" value={line.quantity} required onChange={(e) => set({ quantity: e.target.value })} /></div>
-        <div className={ck('unit')}><label>Vahid</label><input value={line.unit} required onChange={(e) => set({ unit: e.target.value })} /></div>
+        <div className={ck('unit')}><label>Vahid</label><UnitSelect value={line.unit} required onChange={(v) => set({ unit: v })} /></div>
         <div className={ck('doc_unit_price')}><label>Vahid qiymət</label><input type="number" step="any" min="0" inputMode="decimal" value={line.doc_unit_price} required onChange={(e) => set({ doc_unit_price: e.target.value })} /></div>
         <div className="field lc-sum"><label>Cəmi</label><div className="lc-sum-v">{filled ? azn(c.gross) : '—'}</div></div>
       </div>

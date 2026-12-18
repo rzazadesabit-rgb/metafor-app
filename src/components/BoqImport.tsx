@@ -1,3 +1,4 @@
+import { normUnit } from '../lib/units'
 import { useCallback, useEffect, useState } from 'react'
 import { FileSpreadsheet, Upload, X } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -62,7 +63,7 @@ export default function BoqImport({ projectId, projectCode, existingCodes, onDon
     setBusy(true); setErr('')
     try {
       const payload = chosen.map((r) => ({
-        project_id: projectId, item_code: r.item_code, description: r.description, unit: r.unit, quantity: r.quantity,
+        project_id: projectId, item_code: r.item_code, description: r.description, unit: normUnit(r.unit), quantity: r.quantity,
         unit_price: Math.round(budgetPrice(r, mode) * 1e4) / 1e4,
         material_price: r.material_price, labour_price: r.labour_price, brand: r.brand, section: r.section,
       }))
@@ -131,7 +132,7 @@ export default function BoqImport({ projectId, projectCode, existingCodes, onDon
                     <td><input type="checkbox" checked={r.include} onChange={(e) => set(i, { include: e.target.checked })} /></td>
                     <td>{r.item_code}{existingCodes.has(r.item_code) && <span className="pill" title="Bu kodla maddə artıq var, yenilənəcək">var</span>}</td>
                     <td><input value={r.description} onChange={(e) => set(i, { description: e.target.value })} title={r.section ?? ''} /></td>
-                    <td>{r.unit}</td>
+                    <td>{normUnit(r.unit)}</td>
                     <td className="num"><input type="number" step="any" style={{ width: 80 }} value={r.quantity} onChange={(e) => set(i, { quantity: Number(e.target.value) || 0 })} /></td>
                     <td className="num">{r.material_price != null ? azn(r.material_price) : '–'}</td>
                     <td className="num">{r.labour_price != null ? azn(r.labour_price) : '–'}</td>
