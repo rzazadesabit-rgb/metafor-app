@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { useData } from '../lib/data'
 import { CATEGORIES, VAT_MODES, type VatMode } from '../lib/types'
 import { budgetStatus, lineTotals } from '../lib/vat'
@@ -48,60 +50,70 @@ export default function LineEditor({ line, index, onChange, onRemove }: {
   const ck = (k: keyof NonNullable<LineDraft['check']>) => (line.check?.[k] ? 'field uncertain' : 'field')
   const filled = Number(line.quantity) && Number(line.doc_unit_price)
 
+  const [more, setMore] = useState(false)
+  const proj = projects.find((p) => p.id === line.project_id)
+
   return (
-    <div className={`line-card ${filled && c.status === 'Over budget' ? 'over' : ''}`}>
-      <div className="actions" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-        <strong>Mal {index + 1}</strong>
-        <span className="actions">
+    <div className={`line-card compact ${filled && c.status === 'Over budget' ? 'over' : ''}`}>
+      <div className="lc-head">
+        <span className="lc-no">{index + 1}</span>
+        {filled ? (
+          <span className="lc-status">
+            {c.status === 'Not in budget' && <span className="pill notin">Büdcədə yoxdur</span>}
+            {c.status === 'Return' && <span className="pill grey">Qaytarma</span>}
+            {c.status === 'OK' && <span className="pill ok">Büdcə daxilində</span>}
+            {c.status === 'Over budget' && <span className="pill over">Büdcədən baha {pct(c.diff)}</span>}
+          </span>
+        ) : <span />}
+        <span className="lc-btns">
           {line.check && Object.keys(line.check).length > 0 && <button type="button" className="small secondary" onClick={() => onChange({ ...line, check: {} })}>✓ Yoxlanıldı</button>}
-          {onRemove && <button type="button" className="small secondary" onClick={onRemove}>Sil</button>}
+          {onRemove && <button type="button" className="small secondary icon-only" title="Sil" aria-label="Sil" onClick={onRemove}><Trash2 size={15} /></button>}
         </span>
       </div>
-      <div className="row">
-        <div className="field"><label>Layihə</label>
-          <select value={line.project_id} required onChange={(e) => set({ project_id: e.target.value, budget_item_id: '' })}>
-            <option value="">Layihə seçin…</option>
-            {projects.filter((p) => p.status !== 'Completed' || p.id === line.project_id).map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
-          </select>
-        </div>
+      <div className="lc-grid">
+        <div className={`${ck('description')} lc-name`}><label>Malın adı</label><input value={line.description} required onChange={(e) => set({ description: e.target.value })} /></div>
+        <div className={ck('quantity')}><label>Miqdar</label><input type="number" step="any" inputMode="decimal" value={line.quantity} required onChange={(e) => set({ quantity: e.target.value })} /></div>
+        <div className={ck('unit')}><label>Vahid</label><input value={line.unit} required onChange={(e) => set({ unit: e.target.value })} /></div>
+        <div className={ck('doc_unit_price')}><label>Vahid qiymət</label><input type="number" step="any" min="0" inputMode="decimal" value={line.doc_unit_price} required onChange={(e) => set({ doc_unit_price: e.target.value })} /></div>
+        <div className="field lc-sum"><label>Cəmi</label><div className="lc-sum-v">{filled ? azn(c.gross) : '—'}</div></div>
+      </div>
+      <div className="lc-grid2">
         <div className={ck('budget_item_id')}><label>Büdcə maddəsi</label>
           <select value={line.budget_item_id} onChange={(e) => {
             const b = budget.find((x) => x.id === e.target.value)
-            set(b ? { budget_item_id: b.id, description: b.description, unit: b.unit } : { budget_item_id: '' })
+            set(b ? { budget_item_id: b.id, description: line.description || b.description, unit: b.unit } : { budget_item_id: '' })
           }}>
             <option value="">— Büdcədə yoxdur —</option>
             {items.map((b) => <option key={b.id} value={b.id}>{b.item_code} · {b.description}</option>)}
           </select>
         </div>
-      </div>
-      <div className="row">
-        <div className={ck('description')} style={{ flexGrow: 2 }}><label>Malın adı</label><input value={line.description} required onChange={(e) => set({ description: e.target.value })} /></div>
         <div className="field"><label>Marka</label><input value={line.brand} onChange={(e) => set({ brand: e.target.value })} /></div>
-        <div className="field"><label>Kateqoriya</label>
-          <select value={line.category} onChange={(e) => set({ category: e.target.value })}>{CATEGORIES.map((c) => <option key={c} value={c}>{az(c)}</option>)}</select>
-        </div>
       </div>
-      <div className="row">
-        <div className={ck('quantity')}><label>Miqdar (qaytarma üçün mənfi)</label><input type="number" step="any" inputMode="decimal" value={line.quantity} required onChange={(e) => set({ quantity: e.target.value })} /></div>
-        <div className={ck('unit')}><label>Ölçü vahidi</label><input value={line.unit} required onChange={(e) => set({ unit: e.target.value })} /></div>
-        <div className={ck('doc_unit_price')}><label>Sənəddəki vahid qiymət (AZN)</label><input type="number" step="any" min="0" inputMode="decimal" value={line.doc_unit_price} required onChange={(e) => set({ doc_unit_price: e.target.value })} /></div>
-        <div className="field"><label>ƏDV</label>
-          <select value={line.vat_mode} onChange={(e) => set({ vat_mode: e.target.value as VatMode })}>{VAT_MODES.map((m) => <option key={m} value={m}>{az(m)}</option>)}</select>
+      {filled && c.status === 'Over budget' && (
+        <div className="warn">Büdcə qiyməti {azn(bi?.unit_price)} AZN/{az(line.unit)}, alınıb {azn(c.netUnit)} (ƏDV-siz). Bu sətirdə +{azn((c.netUnit - (bi?.unit_price ?? 0)) * (Number(line.quantity) || 0))} AZN.</div>
+      )}
+      <button type="button" className="link-btn" onClick={() => setMore(!more)}>
+        {more ? 'Gizlət' : 'Ətraflı'}: {proj?.code ?? 'layihə?'} · {az(line.category)} · {az(line.vat_mode)}{line.vat_mode !== 'No VAT' ? ` ${line.vat_rate}%` : ''}{filled ? ` · ƏDV-siz ${azn(c.netTotal)}` : ''}
+      </button>
+      {more && (
+        <div className="lc-grid2 lc-more">
+          <div className="field"><label>Layihə</label>
+            <select value={line.project_id} required onChange={(e) => set({ project_id: e.target.value, budget_item_id: '' })}>
+              <option value="">Layihə seçin…</option>
+              {projects.filter((p) => p.status !== 'Completed' || p.id === line.project_id).map((p) => <option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
+            </select>
+          </div>
+          <div className="field"><label>Kateqoriya</label>
+            <select value={line.category} onChange={(e) => set({ category: e.target.value })}>{CATEGORIES.map((c) => <option key={c} value={c}>{az(c)}</option>)}</select>
+          </div>
+          <div className="field"><label>ƏDV</label>
+            <select value={line.vat_mode} onChange={(e) => set({ vat_mode: e.target.value as VatMode })}>{VAT_MODES.map((m) => <option key={m} value={m}>{az(m)}</option>)}</select>
+          </div>
+          {line.vat_mode !== 'No VAT' && <div className="field"><label>ƏDV %</label><input type="number" step="any" value={line.vat_rate} onChange={(e) => set({ vat_rate: e.target.value })} /></div>}
+          <div className="muted" style={{ gridColumn: '1 / -1' }}>Qaytarma üçün miqdarı mənfi yazın.</div>
         </div>
-        {line.vat_mode !== 'No VAT' && <div className="field" style={{ flexBasis: 80, flexGrow: 0 }}><label>ƏDV %</label><input type="number" step="any" value={line.vat_rate} onChange={(e) => set({ vat_rate: e.target.value })} /></div>}
-      </div>
-      {filled ? (
-        <div className="muted">
-          ƏDV-siz {azn(c.netUnit)} / {az(line.unit)} · ƏDV-siz cəm {azn(c.netTotal)} · ƏDV {azn(c.vat)} · <strong>Cəmi {azn(c.gross)} AZN</strong>
-          {' · '}
-          {c.status === 'Not in budget' && <span className="pill notin">Büdcədə yoxdur</span>}
-          {c.status === 'Return' && <span className="pill grey">Qaytarma (xərci və təchizatçı borcunu azaldır)</span>}
-          {c.status === 'OK' && <span className="pill ok">Büdcə daxilində ({azn(bi?.unit_price)})</span>}
-          {c.status === 'Over budget' && (
-            <div className="warn">Qiymət büdcədən bahadır: {azn(c.netUnit)}, büdcə {azn(bi?.unit_price)} AZN/{az(line.unit)} ({pct(c.diff)}, bu sətirdə +{azn((c.netUnit - (bi?.unit_price ?? 0)) * (Number(line.quantity) || 0))} AZN)</div>
-          )}
-        </div>
-      ) : null}
+      )}
+      {!line.project_id && <div className="error">Layihə seçilməyib: "Ətraflı"-nı açın.</div>}
     </div>
   )
 }

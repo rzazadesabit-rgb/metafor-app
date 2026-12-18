@@ -81,7 +81,7 @@ export function cleanDraft(d) {
   })).filter((l) => l.description)
   return {
     date, document_no: str(d?.document_no, 60), supplier_name: str(d?.supplier_name, 150), supplier_vat_no: str(d?.supplier_vat_no, 20),
-    vat_mode: vat, vat_rate: num(d?.vat_rate), doc_total: num(d?.doc_total), net_total: num(d?.net_total),
+    vat_mode: vat, vat_rate: num(d?.vat_rate), doc_total: num(d?.doc_total), net_total: num(d?.net_total), discount: num(d?.discount),
     paid_hint: str(d?.paid_hint, 100), notes: str(d?.notes, 1000), unsure_fields: Array.isArray(d?.unsure_fields) ? d.unsure_fields.map(String).slice(0, 20) : [], lines,
   }
 }
@@ -90,13 +90,14 @@ async function claudeApi(req, res, url) {
   if (!CLAUDE_KEY || req.headers['x-claude-key'] !== CLAUDE_KEY) return json(res, 403, { error: 'forbidden' })
   if (req.method === 'GET' && url.pathname === '/claude/pending') {
     const rows = await sb('purchases?status=eq.reading&order=created_at.asc&limit=20' +
-      '&select=id,purchase_no,created_at,draft_project_id,projects:draft_project_id(code,name),documents(id,file_name)')
+      '&select=id,purchase_no,created_at,draft_project_id,claude_note,projects:draft_project_id(code,name),documents(id,file_name)')
     const suppliers = await sb('suppliers?select=name,vat_no&order=name')
     const pids = [...new Set(rows.map((p) => p.draft_project_id).filter(Boolean))]
     const budget = pids.length ? await sb(`budget_items?project_id=in.(${pids.join(',')})&select=id,project_id,item_code,description,unit,unit_price,brand&order=item_code`) : []
     const boqs = await sb('boq_imports?status=eq.reading&order=created_at.asc&limit=5&select=id,file_name,projects(code,name)').catch(() => [])
     return json(res, 200, {
       purchases: rows.map((p) => ({ purchase_id: p.id, purchase_no: p.purchase_no, project: p.projects ? `${p.projects.code} - ${p.projects.name}` : null,
+        note_from_uploader: p.claude_note || null, // hints from the person who uploaded it: follow them when reading the document
         files: (p.documents || []).map((d) => ({ name: d.file_name, url: `${PUBLIC_URL}/claude/file/${d.id}` })),
         budget_items: budget.filter((b) => b.project_id === p.draft_project_id).map(({ project_id, ...b }) => b) })),
       boqs: boqs.map((b) => ({ boq_id: b.id, project: b.projects ? `${b.projects.code} - ${b.projects.name}` : null, file: { name: b.file_name, url: `${PUBLIC_URL}/claude/boq-file/${b.id}` } })),

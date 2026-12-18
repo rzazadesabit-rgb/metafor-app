@@ -7,6 +7,7 @@ import { round2 } from '../lib/vat'
 import { VAT_MODES, type ClaudeDraft, type VatMode } from '../lib/types'
 import { Truck } from 'lucide-react'
 import SupplierPicker from '../components/SupplierPicker'
+import UploadPreview from '../components/UploadPreview'
 import LineEditor, { draftToRow, emptyLine, lineCalc, type LineDraft } from '../components/LineEditor'
 import { uploadDocuments } from '../lib/upload'
 import { readDocument } from '../lib/ocr'
@@ -45,6 +46,10 @@ export default function NewPurchase() {
   const [payAmount, setPayAmount] = useState('')
   const [payer, setPayer] = useState(me?.id ?? '')
   const [transportOwn, setTransportOwn] = useState(false)
+  const [picked, setPicked] = useState<{ files: File[]; mode: 'claude' | 'self' } | null>(null)
+  const [claudeNote, setClaudeNote] = useState('')
+  const [discount, setDiscount] = useState('')
+  const [ownNote, setOwnNote] = useState('')
   const [transportAmount, setTransportAmount] = useState('')
   const [docType, setDocType] = useState('Materials')
   const [busy, setBusy] = useState(false)
@@ -56,7 +61,15 @@ export default function NewPurchase() {
     if (transportOwn || !(amt > 0)) return null
     return { ...emptyLine(lines[0]?.project_id ?? '', defaultVat), category: 'Transport', description: 'Nəqliyyat (daşınma)', unit: 'xidmət', quantity: '1', doc_unit_price: String(amt) }
   }, [transportOwn, transportAmount, lines, defaultVat])
-  const allLines = useMemo(() => (transportLine ? [...lines, transportLine] : lines), [lines, transportLine])
+  // A discount on the whole document is spread over the goods (not transport) in proportion to their price,
+  // so costs and the budget check use what was really paid.
+  const goodsGross = useMemo(() => round2(lines.reduce((a, l) => a + lineCalc(l, null).gross, 0)), [lines])
+  const disc = Math.max(0, Number(discount) || 0)
+  const discFactor = disc > 0 && goodsGross > 0 && disc < goodsGross ? (goodsGross - disc) / goodsGross : 1
+  const allLines = useMemo(() => {
+    const goods = discFactor === 1 ? lines : lines.map((l) => ({ ...l, doc_unit_price: String(Math.round((Number(l.doc_unit_price) || 0) * discFactor * 10000) / 10000) }))
+    return transportLine ? [...goods, transportLine] : goods
+  }, [lines, transportLine, discFactor])
 
   const totals = useMemo(() => {
     let net = 0, vat = 0, gross = 0, over = 0
@@ -84,6 +97,8 @@ export default function NewPurchase() {
       if (e || !p) { setError(e ? azError(e) : 'Bu qaralama tapılmadı.'); setStep('confirm'); return }
       if (p.status === 'confirmed') { nav(`/purchases/${p.id}`, { replace: true }); return }
       setDraftNo(p.purchase_no)
+      if (p.claude_note) setOwnNote(p.claude_note)
+      if (p.discount_amount != null) setDiscount(String(p.discount_amount)); else if (p.draft?.discount) setDiscount(String(p.draft.discount))
       setTransportOwn(!!p.transport_own); if (p.transport_amount != null) setTransportAmount(String(p.transport_amount))
       const docs = await Promise.all((p.documents ?? []).map(async (d: { id: string; storage_path: string; file_name: string }) => {
         const { data } = await supabase.storage.from('documents').createSignedUrl(d.storage_path, 3600)
@@ -129,7 +144,7 @@ export default function NewPurchase() {
     setBusy(true)
     try {
       const { data: p, error: e1 } = await supabase.from('purchases')
-        .insert({ status: 'reading', draft_project_id: proj.id, purchase_date: today(), transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null }).select().single()
+        .insert({ status: 'reading', draft_project_id: proj.id, purchase_date: today(), transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null, claude_note: claudeNote.trim() || null }).select().single()
       if (e1) throw e1
       const problems = await uploadDocuments(picked, proj.code, proj.id, p.id, p.purchase_no)
       if (problems.length === picked.length) { await supabase.from('purchases').delete().eq('id', p.id); throw new Error(problems.join(' · ')) }
@@ -217,6 +232,7 @@ export default function NewPurchase() {
     }
     const amount = paidHow === 'unpaid' ? 0 : Number(payAmount || totals.gross)
     if (paidHow !== 'unpaid' && !(amount > 0)) { setError('Ödənilən məbləği daxil edin.'); return }
+    if (disc > 0 && discFactor === 1) { setError('Endirim malların cəmindən az olmalıdır.'); return }
     setBusy(true)
     try {
       let p: { id: string; purchase_no: string }
@@ -224,13 +240,13 @@ export default function NewPurchase() {
         const { data: ins, error: e2 } = await supabase.from('purchase_lines').insert(allLines.map((l) => ({ ...draftToRow(l), purchase_id: draftId }))).select('id')
         if (e2) throw e2
         const { data: up, error: e1 } = await supabase.from('purchases')
-          .update({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, status: 'confirmed', transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null, reject_reason: null })
+          .update({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, status: 'confirmed', discount_amount: discFactor !== 1 ? disc : null, transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null, reject_reason: null })
           .eq('id', draftId).neq('status', 'confirmed').select().single()
         if (e1 || !up) { await supabase.from('purchase_lines').delete().in('id', (ins ?? []).map((x) => x.id)); throw e1 ?? new Error('Bu alış artıq təsdiqlənib.') }
         p = up
       } else {
         const { data: created, error: e1 } = await supabase.from('purchases')
-          .insert({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null })
+          .insert({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, discount_amount: discFactor !== 1 ? disc : null, transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null })
           .select().single()
         if (e1) throw e1
         const { error: e2 } = await supabase.from('purchase_lines').insert(allLines.map((l) => ({ ...draftToRow(l), purchase_id: created.id })))
@@ -296,13 +312,13 @@ export default function NewPurchase() {
           <strong>📷 Fakturanın şəklini çəkin</strong>
           <span className="muted">{busy ? 'Göndərilir…' : 'Şəkil serverə yüklənir və Claude-a göndərilir.'}</span>
           <input type="file" accept="image/*" capture="environment" style={{ display: 'none' }} disabled={busy}
-            onChange={(e) => sendToClaude(Array.from(e.target.files ?? []))} />
+            onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) setPicked({ files: f, mode: 'claude' }) }} />
         </label>
         <label className="upload-drop" style={{ marginTop: 10 }}>
           <strong>📄 Şəkil və ya PDF seçin</strong>
           <span className="muted">Telefonunuzdan və ya kompüterinizdən. Bir neçə səhifə seçə bilərsiniz.</span>
           <input type="file" accept="image/*,application/pdf" multiple style={{ display: 'none' }} disabled={busy}
-            onChange={(e) => sendToClaude(Array.from(e.target.files ?? []))} />
+            onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) setPicked({ files: f, mode: 'claude' }) }} />
         </label>
       </div>
       <div className="card">
@@ -310,10 +326,21 @@ export default function NewPurchase() {
         <p className="muted" style={{ marginTop: 0 }}>App sənədi telefonda dərhal oxumağa çalışır (daha az dəqiqdir), siz yoxlayıb yadda saxlayırsınız.</p>
         <label className="btn secondary" style={{ display: 'inline-block', marginBottom: 8 }}>Şəkil və ya PDF seçin
           <input type="file" accept="image/*,application/pdf" multiple style={{ display: 'none' }}
-            onChange={(e) => startReading(Array.from(e.target.files ?? []))} />
+            onChange={(e) => { const f = Array.from(e.target.files ?? []); e.target.value = ''; if (f.length) setPicked({ files: f, mode: 'self' }) }} />
         </label>
         <p style={{ textAlign: 'center' }}><a href="#" onClick={(e) => { e.preventDefault(); enterByHand() }}>Sənəd yoxdur? Əl ilə daxil edin</a></p>
       </div>
+      {picked && (
+        <UploadPreview files={picked.files} busy={busy} onCancel={() => setPicked(null)}
+          onConfirm={(f) => { const mode = picked.mode; setPicked(null); if (mode === 'claude') sendToClaude(f); else startReading(f) }}>
+          {picked.mode === 'claude' && (
+            <div className="field" style={{ marginTop: 10 }}><label>Claude üçün qeyd (istəyə görə)</label>
+              <textarea rows={2} value={claudeNote} onChange={(e) => setClaudeNote(e.target.value)}
+                placeholder="Məs.: sonuncu sətir əl ilə yazılıb, qiyməti 12.50-dir; təchizatçı Euroclima-dır" />
+            </div>
+          )}
+        </UploadPreview>
+      )}
     </div>
   )
 
@@ -354,6 +381,7 @@ export default function NewPurchase() {
           {draftInfo.error ? <>Claude bu sənədi oxuya bilmədi ({draftInfo.error}). Zəhmət olmasa məlumatları əl ilə doldurun.</>
             : lines.some((l) => l.description) ? <>Bu məlumatları <strong>Claude</strong> sənəddən oxuyub. Sənədlə tutuşdurun, lazım olsa düzəldin və təsdiqləyin. <span style={{ background: '#fff6c7', padding: '0 4px' }}>Sarı</span> sahələrdə Claude əmin deyil.</>
             : <>Claude hələ bu sənədi oxumayıb. Gözləmədən özünüz doldura bilərsiniz.</>}
+          {ownNote && <div style={{ marginTop: 6 }}>Yükləyənin Claude üçün qeydi: {ownNote}</div>}
           {draftInfo.notes && <div style={{ marginTop: 6 }}>Claude-un qeydi: {draftInfo.notes}</div>}
           {draftInfo.paidHint && <div style={{ marginTop: 6 }}>Ödənişlə bağlı sənəddə: {draftInfo.paidHint}</div>}
           {draftInfo.total != null && (
@@ -417,7 +445,12 @@ export default function NewPurchase() {
       {docType !== 'Transport' && transportCard}
 
       <div className="card" style={{ marginTop: 14 }}>
+        {discFactor !== 1 && <div className="muted">Endirimsiz cəm: {azn(round2(goodsGross + (transportLine ? lineCalc(transportLine, null).gross : 0)))} AZN · endirim −{azn(disc)} AZN</div>}
         <div><strong>Cəmi: {azn(totals.gross)} AZN</strong> <span className="muted">(ƏDV-siz {azn(totals.net)}, ƏDV {azn(totals.vat)})</span></div>
+        <div className="field discount-field"><label>Endirim (AZN, sənəddəki kimi)</label>
+          <input type="number" step="any" min="0" inputMode="decimal" placeholder="0.00" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+          {discFactor !== 1 && <div className="muted">Endirim malların qiymətlərinə nisbətən bölünür, büdcə yoxlaması ödənilən qiymətlə aparılır.</div>}
+        </div>
         {totals.over > 0 && <div className="warn">{totals.over} mal büdcə qiymətindən bahadır.</div>}
         <h2>Necə ödənilib?</h2>
         <div className="row">
