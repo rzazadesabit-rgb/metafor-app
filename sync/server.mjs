@@ -17,6 +17,7 @@ import { backupTick } from './backup.mjs'
 import { vapid, overBudgetTick, rejectTick, uploadTick, notify } from './push.mjs'
 import { adminApi } from './admin.mjs'
 import { runReport, reportTick } from './report.mjs'
+import { wipeOnce } from './wipe.mjs'
 
 const PUBLIC_URL = env('PUBLIC_URL', '').replace(/\/$/, '')
 const SETUP_KEY = env('SETUP_KEY', '')
@@ -220,8 +221,9 @@ if (process.env.NO_SERVER !== '1') {
   if (process.env.NO_TIMERS !== '1') {
     setInterval(syncOnce, INTERVAL); setTimeout(syncOnce, 5000)
     const safe = (name, f) => () => f().catch((e) => log(name, 'error', e.message))
-    setTimeout(safe('migrations', runMigrations), 2000)
-    setInterval(safe('migrations', runMigrations), 10 * 60e3)
+    // one-time wipe of test data runs before the migration that restarts the numbering
+    setTimeout(safe('migrations', async () => { await wipeOnce(); return runMigrations() }), 2000)
+    setInterval(safe('migrations', async () => { await wipeOnce(); return runMigrations() }), 10 * 60e3)
     setInterval(safe('backup', () => backupTick(async (r) => {
       if (!r.ok) { const admins = (await sb('profiles?role=eq.admin&active=is.true&select=id')).map((a) => a.id); await notify({ title: 'Metafor: ehtiyat nüsxə alınmadı', body: r.error, url: `${env('APP_URL', 'https://app.metafor.az')}/` }, { userIds: admins }).catch(() => {}) }
     })), 60e3)
