@@ -28,10 +28,7 @@ export async function enablePush(): Promise<PushState> {
   let sub = await reg.pushManager.getSubscription()
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) })
   const j = sub.toJSON()
-  const { error } = await supabase.from('push_subscriptions').upsert(
-    { endpoint: sub.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth, user_agent: navigator.userAgent.slice(0, 200) },
-    { onConflict: 'endpoint' })
-  if (error) throw error
+  await serverCall('/push/subscribe', { endpoint: sub.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth, user_agent: navigator.userAgent })
   return 'on'
 }
 

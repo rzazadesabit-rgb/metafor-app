@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useData } from '../lib/data'
 import { PROJECT_STATUSES } from '../lib/types'
@@ -10,6 +10,7 @@ interface Summary { project_id: string; code: string; name: string; client: stri
 
 export default function Projects() {
   const { isAdmin, reload } = useData()
+  const nav = useNavigate()
   const [rows, setRows] = useState<Summary[]>([])
   const [adding, setAdding] = useState(false)
   const [v, setV] = useState({ code: '', name: '', client: '', status: 'Active' })
@@ -28,14 +29,15 @@ export default function Projects() {
 
   async function add(e: React.FormEvent) {
     e.preventDefault()
-    let error = null
+    let error = null; let created: { id: string } | null = null
     for (let i = 0; i < 3; i++) { // retry if two people add a project at the same moment
       const code = await nextCode()
-      ;({ error } = await supabase.from('projects').insert({ code, name: v.name.trim(), client: v.client.trim() || null, status: v.status }))
+      ;({ data: created, error } = await supabase.from('projects').insert({ code, name: v.name.trim(), client: v.client.trim() || null, status: v.status }).select('id').single())
       if (!error || error.code !== '23505') break
     }
-    if (error) { setErr(azError(error)); return }
-    setAdding(false); setV({ code: '', name: '', client: '', status: 'Active' }); setErr(''); reload(); load()
+    if (error || !created) { setErr(azError(error ?? 'Layihə yaradılmadı')); return }
+    setAdding(false); setV({ code: '', name: '', client: '', status: 'Active' }); setErr(''); reload()
+    nav(`/projects/${created.id}`) // open the new project: dashboard and BOQ upload are there
   }
 
   return (
@@ -60,7 +62,7 @@ export default function Projects() {
         <table>
           <thead><tr><th>Kod</th><th>Ad</th><th className="hide-mobile">Sifarişçi</th><th>Status</th><th className="num">Büdcə (ƏDV-siz)</th><th className="num">Xərc (ƏDV-siz)</th><th className="num">Xərc ƏDV daxil</th><th className="num">Qalıq</th><th className="num">Büdcədən baha</th></tr></thead>
           <tbody>{rows.map((r) => (
-            <tr key={r.project_id}>
+            <tr key={r.project_id} className="clickable" onClick={() => nav(`/projects/${r.project_id}`)}>
               <td><Link to={`/projects/${r.project_id}`}>{r.code}</Link></td><td>{r.name}</td><td className="hide-mobile">{r.client}</td><td>{az(r.status)}</td>
               <td className="num">{azn(r.budget_net)}</td><td className="num">{azn(r.cost_net)}</td><td className="num">{azn(r.cost_gross)}</td>
               <td className="num" style={{ color: Number(r.budget_net) - Number(r.cost_net) < 0 ? 'var(--red)' : undefined }}>{Number(r.budget_net) ? azn(Number(r.budget_net) - Number(r.cost_net)) : '—'}</td>

@@ -173,6 +173,17 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/health') { res.end('ok'); return }
     if (url.pathname.startsWith('/admin/')) return await adminApi(req, res, url)
     if (url.pathname === '/push/key') return json(res, 200, { key: (await vapid()).publicKey })
+    // Saves this device for the signed-in user. Done here (not from the browser) so a device that was
+    // used by another account before simply moves to the current one.
+    if (url.pathname === '/push/subscribe' && req.method === 'POST') {
+      const me = await userFromRequest(req)
+      if (!me) return json(res, 401, { error: 'Yenidən daxil olun.' })
+      const b = JSON.parse((await readBody(req, 1e4)) || '{}')
+      if (!/^https:\/\//.test(String(b.endpoint ?? '')) || !b.p256dh || !b.auth) return json(res, 400, { error: 'Cihaz məlumatı natamamdır.' })
+      await sb('push_subscriptions?on_conflict=endpoint', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify({ endpoint: b.endpoint, p256dh: b.p256dh, auth: b.auth, user_agent: String(b.user_agent ?? '').slice(0, 200), user_id: me.id }) })
+      return json(res, 200, { ok: true })
+    }
     if (url.pathname === '/push/test' && req.method === 'POST') {
       const me = await userFromRequest(req)
       if (!me) return json(res, 401, { error: 'Yenidən daxil olun.' })

@@ -4,8 +4,8 @@ import { disablePush, enablePush, pushState, testPush, type PushState } from '..
 import { azError } from '../lib/labels'
 
 const TEXT: Record<PushState, string> = {
-  on: 'Bu cihazda bildirişlər açıqdır. Büdcədən baha alış qeyd olunanda xəbər gələcək.',
-  off: 'Büdcədən baha alış qeyd olunanda bu cihaza bildiriş gəlsin.',
+  on: 'Bu cihazda bildirişlər açıqdır. Aşağıda hansı xəbərlərin gələcəyini seçin.',
+  off: 'Yeni faktura yüklənəndə və ya mal büdcədən baha alınanda bu cihaza bildiriş gəlsin.',
   denied: 'Bildirişlər brauzerdə bloklanıb. Brauzerin sayt ayarlarından "Bildirişlər"-ə icazə verin.',
   'needs-install': 'iPhone-da bildiriş üçün əvvəlcə app-ı ana ekrana əlavə edin (Safari → Paylaş → "Ana ekrana əlavə et"), sonra app-ı ikonundan açıb buranı yenidən açın.',
   unsupported: 'Bu brauzer bildirişləri dəstəkləmir.',

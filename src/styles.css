@@ -270,3 +270,6 @@ td.neg { color: var(--red); }
 .desc-cell { min-width: 240px; }
 .desc-cell input { width: 100%; min-width: 220px; }
 .card .card.transport { box-shadow: none; border: 1px solid var(--line, #e3e8ef); margin: 0; }
+
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: #f3f7fb; }
