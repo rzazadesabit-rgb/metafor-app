@@ -25,7 +25,7 @@ export default function Layout() {
   return (
     <div className="app">
       <nav className="nav">
-        <div className="brand"><img src="/logo.svg" alt="Metafor" /></div>
+        <Link to="/" className="brand" aria-label="Ana səhifə"><img src="/logo.svg" alt="Metafor" /></Link>
         <NavLink to="/purchases/new" className="cta"><Plus />Yeni alış</NavLink>
         <NavLink to="/" end><LayoutDashboard />Ana səhifə</NavLink>
         <NavLink to="/pending"><ScanText />Təsdiq gözləyir{drafts > 0 && <span className="badge">{drafts}</span>}</NavLink>
@@ -44,7 +44,7 @@ export default function Layout() {
         </Link>
       </nav>
       <main className="main">
-        <div className="mobile-top"><img src="/logo.svg" alt="Metafor" /><Link to="/profile" aria-label="Profilim"><Avatar p={me} size={34} /></Link></div>
+        <div className="mobile-top"><Link to="/" aria-label="Ana səhifə"><img src="/logo.svg" alt="Metafor" /></Link><Link to="/profile" aria-label="Profilim"><Avatar p={me} size={34} /></Link></div>
         <Suspense fallback={<p className="muted">Yüklənir…</p>}><Outlet /></Suspense>
       </main>
       <nav className="bottom-nav">
