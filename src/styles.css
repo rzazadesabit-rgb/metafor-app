@@ -345,3 +345,18 @@ button.icon-only { padding: 6px 8px; }
 .boq-sums span { font-size: .8rem; color: var(--muted, #66788a); }
 .boq-sums b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 tr.boq-total td { position: sticky; bottom: 0; background: #fff; font-weight: 700; border-top: 2px solid var(--line, #e3e8ef); }
+
+/* page numbers */
+.pager { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; padding: 10px; }
+.pager button { min-width: 36px; }
+
+/* advance received marker on the Home project pipes */
+.pipe .adv-mark { position: absolute; top: -7px; width: 0; height: 0; margin-left: -6px; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 8px solid #1f9d55; }
+.pipe .adv-mark::after { content: ''; position: absolute; left: -1px; top: -1px; width: 2px; height: 22px; background: #1f9d55; }
+.pipe-row .fig .pct.adv { color: #1f7a45; }
+.pipes-legend { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pipes-legend i { display: inline-block; width: 12px; height: 8px; border-radius: 3px; margin-left: 4px; }
+.pipes-legend .lg-fill { background: var(--blue); }
+.pipes-legend .lg-valve { width: 2px; height: 12px; background: var(--text); border-radius: 1px; }
+.pipes-legend .lg-adv { width: 0; height: 0; border-radius: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid #1f9d55; }
+.app-version { text-align: center; color: var(--muted); font-size: .8rem; margin: 18px 0 6px; }

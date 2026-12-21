@@ -24,6 +24,7 @@ export default function Home() {
   const [year, setYear] = useState(new Date().getFullYear())
   const [recent, setRecent] = useState<LineChecked[]>([])
   const [drafts, setDrafts] = useState({ ready: 0, reading: 0 })
+  const [adv, setAdv] = useState<Record<string, number>>({})
 
   useEffect(() => {
     const start = new Date(); start.setDate(1)
@@ -37,14 +38,16 @@ export default function Home() {
       .then(({ data }) => setRecent((data as LineChecked[]) ?? []))
     supabase.from('purchase_lines_checked').select('project_id, net_total').limit(20000)
       .then(({ data }) => { const m: Record<string, number> = {}; for (const r of data ?? []) m[r.project_id] = (m[r.project_id] ?? 0) + Number(r.net_total); setSpent(m) })
+    supabase.from('project_advances').select('project_id, amount')
+      .then(({ data }) => { const m: Record<string, number> = {}; for (const r of data ?? []) m[r.project_id] = (m[r.project_id] ?? 0) + Number(r.amount); setAdv(m) })
     supabase.from('purchases').select('status').neq('status', 'confirmed')
       .then(({ data }) => setDrafts({ ready: (data ?? []).filter((r) => r.status === 'review').length, reading: (data ?? []).filter((r) => r.status === 'reading').length }))
   }, [])
 
   const budgetOf = (pid: string) => budget.filter((b) => b.project_id === pid).reduce((a, b) => a + Number(b.quantity) * Number(b.unit_price), 0)
-  const pipes = projects.filter((p) => p.status !== 'Completed').map((p) => ({ p, spent: spent[p.id] ?? 0, budget: budgetOf(p.id) }))
+  const pipes = projects.filter((p) => p.status !== 'Completed').map((p) => ({ p, spent: spent[p.id] ?? 0, budget: budgetOf(p.id), adv: adv[p.id] ?? 0 }))
     .sort((a, b) => b.spent - a.spent)
-  const scale = Math.max(1, ...pipes.map((x) => Math.max(x.budget, x.spent)))
+  const scale = Math.max(1, ...pipes.map((x) => Math.max(x.budget, x.spent, x.adv)))
   const now = new Date()
   const AZ_MONTHS = ['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr']
   const AZ_DAYS = ['bazar','bazar ertəsi','çərşənbə axşamı','çərşənbə','cümə axşamı','cümə','şənbə']
@@ -86,8 +89,8 @@ export default function Home() {
 
       {pipes.length > 0 && (
         <div className="pipes">
-          <div className="pipes-head"><h2>Layihələr: xərc və büdcə</h2><span className="muted">ƏDV-siz</span></div>
-          {pipes.map(({ p, spent: sp, budget: bu }) => {
+          <div className="pipes-head"><h2>Layihələr: xərc və büdcə</h2><span className="muted pipes-legend"><i className="lg-fill" />xərc <i className="lg-valve" />büdcə <i className="lg-adv" />alınan avans · ƏDV-siz</span></div>
+          {pipes.map(({ p, spent: sp, budget: bu, adv: av }) => {
             const hot = bu > 0 && sp > bu
             const share = bu > 0 ? sp / bu : null
             return (
@@ -96,9 +99,10 @@ export default function Home() {
                 <div className="pipe" role="img" aria-label={`${p.code}: ${azn(sp)} AZN xərclənib${bu ? `, büdcə ${azn(bu)} AZN` : ''}`}>
                   <div className={hot ? 'fill hot' : 'fill'} style={{ width: `${Math.max(sp > 0 ? 1.5 : 0, (sp / scale) * 100)}%` }} />
                   {bu > 0 && <div className="valve" style={{ left: `${(bu / scale) * 100}%` }} />}
+                  {av > 0 && <div className="adv-mark" style={{ left: `${(av / scale) * 100}%` }} title={`Alınan avans: ${azn(av)} AZN`} />}
                 </div>
                 <div className="fig"><strong>{azn(sp)}</strong> / {bu ? azn(bu) : '—'}
-                  <span className={hot ? 'pct hot' : 'pct'}>{share == null ? 'büdcə yoxdur' : hot ? `büdcəni ${Math.round((share - 1) * 100)}% keçib` : `büdcənin ${Math.round(share * 100)}%-i`}</span></div>
+                  {av > 0 && <span className="pct adv">avans {azn(av)}</span>}<span className={hot ? 'pct hot' : 'pct'}>{share == null ? 'büdcə yoxdur' : hot ? `büdcəni ${Math.round((share - 1) * 100)}% keçib` : `büdcənin ${Math.round(share * 100)}%-i`}</span></div>
               </Link>
             )
           })}
@@ -115,6 +119,7 @@ export default function Home() {
           {recent.length === 0 && <tr><td colSpan={6} className="muted">Hələ alış yoxdur.</td></tr>}</tbody>
         </table>
       </div>
+      <p className="app-version">Metafor app · versiya {__APP_VERSION__}</p>
     </div>
   )
 }

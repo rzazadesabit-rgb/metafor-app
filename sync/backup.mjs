@@ -7,7 +7,7 @@ export const BACKUP_DIR = env('BACKUP_DIR', '/Metafor App Ehtiyat').replace(/\/$
 const KEEP_DAYS = Number(env('BACKUP_KEEP_DAYS', '30'))
 const BACKUP_HOUR = Number(env('BACKUP_HOUR', '3')) // Baku time
 const TABLES = ['projects', 'budget_items', 'suppliers', 'profiles', 'purchases', 'purchase_lines', 'documents', 'payments',
-  'edit_requests', 'boq_imports', 'system_status', 'schema_migrations']
+  'edit_requests', 'boq_imports', 'project_advances', 'system_status', 'schema_migrations']
 const ORDER = { schema_migrations: 'name', system_status: 'key' }
 const MAX_FILES_BYTES = 120e6 // Dropbox single upload is limited to 150 MB
 

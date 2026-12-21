@@ -1,3 +1,4 @@
+import Pager from '../components/Pager'
 import UnitSelect from '../components/UnitSelect'
 import { normUnit } from '../lib/units'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -35,6 +36,9 @@ export default function ProjectDetail() {
   const [dash, setDash] = useState<Record<string, number> | null>(null)
   const [report, setReport] = useState<{ busy: boolean; info: string }>({ busy: false, info: '' })
   const [msg, setMsg] = useState('')
+  const [page, setPage] = useState(1)
+  const [advances, setAdvances] = useState<{ id: string; received_date: string; amount: number; method: string; note: string | null }[]>([])
+  const [na, setNa] = useState({ received_date: new Date().toISOString().slice(0, 10), amount: '', method: 'Bank transfer', note: '' })
   const [err, setErr] = useState('')
 
   const load = useCallback(() => {
@@ -44,11 +48,32 @@ export default function ProjectDetail() {
       const v = data?.value as { at?: string; path?: string } | undefined
       if (v?.at) setReport((r) => ({ ...r, info: `Son yenilənmə: ${new Date(v.at!).toLocaleString('az-AZ')}` }))
     })
+    supabase.from('project_advances').select('id, received_date, amount, method, note').eq('project_id', id).order('received_date', { ascending: false }).then(({ data }) => setAdvances((data ?? []).map((a) => ({ ...a, amount: Number(a.amount) }))))
     supabase.from('documents').select('*').eq('project_id', id).order('created_at', { ascending: false }).then(({ data }) => setDocs(data ?? []))
   }, [id])
   useEffect(() => { load() }, [load])
 
   if (!project) return <p className="muted">Yüklənir…</p>
+
+  const PAGE = 20
+  const pages = Math.max(1, Math.ceil(items.length / PAGE))
+  const curPage = Math.min(page, pages)
+  const pageItems = items.slice((curPage - 1) * PAGE, curPage * PAGE)
+  const advTotal = advances.reduce((a, x) => a + x.amount, 0)
+
+  async function addAdvance(e: React.FormEvent) {
+    e.preventDefault(); setErr('')
+    const amount = Number(na.amount)
+    if (!(amount > 0)) { setErr('Avans məbləğini yazın.'); return }
+    const { error } = await supabase.from('project_advances').insert({ project_id: id, received_date: na.received_date, amount, method: na.method, note: na.note.trim() || null })
+    if (error) { setErr(azError(error)); return }
+    setNa({ ...na, amount: '', note: '' }); load()
+  }
+  async function deleteAdvance(advId: string) {
+    if (!confirm('Bu avans qeydi silinsin?')) return
+    const { error } = await supabase.from('project_advances').delete().eq('id', advId)
+    if (error) setErr(azError(error)); else load()
+  }
 
   const usage = (biId: string) => {
     const ls = lines.filter((l) => l.budget_item_id === biId)
@@ -160,6 +185,24 @@ export default function ProjectDetail() {
             <div><div className="k">İşçilərin öz pulu</div><div className="v">{azn(dash.paid_employee)}</div></div>
             <div className={dash.unpaid > 0.005 ? 'warn-t' : ''}><div className="k">Borc (ödənilməyib)</div><div className="v">{azn(Math.max(0, dash.unpaid))}</div></div>
           </div>
+          <div className="card advances" style={{ marginTop: 12 }}>
+            <div className="actions" style={{ justifyContent: 'space-between', margin: 0 }}>
+              <h3 style={{ margin: 0 }}>Müştəridən alınan avans</h3>
+              <div><strong>{azn(advTotal)} AZN</strong>{dash.budget_net > 0 && advTotal > 0 && <span className="muted"> · büdcənin {Math.round((advTotal / dash.budget_net) * 100)}%-i</span>}{advTotal > 0 && <span className="muted"> · xərcdən {advTotal >= dash.cost_net ? 'artıq' : 'az'}: {azn(Math.abs(advTotal - dash.cost_net))}</span>}</div>
+            </div>
+            {advances.length > 0 && <div className="table-wrap"><table>
+              <thead><tr><th>Tarix</th><th>Üsul</th><th>Qeyd</th><th className="num">Məbləğ</th>{isAdmin && <th></th>}</tr></thead>
+              <tbody>{advances.map((a) => <tr key={a.id}><td>{fmtDate(a.received_date)}</td><td>{az(a.method)}</td><td>{a.note}</td><td className="num">{azn(a.amount)}</td>{isAdmin && <td><button className="small secondary" onClick={() => deleteAdvance(a.id)}>Sil</button></td>}</tr>)}</tbody>
+            </table></div>}
+            {advances.length === 0 && <p className="muted">Hələ avans qeyd olunmayıb.</p>}
+            {isAdmin && <form className="row" onSubmit={addAdvance} style={{ alignItems: 'flex-end' }}>
+              <div style={{ flexBasis: 150 }}><label>Tarix</label><input type="date" value={na.received_date} onChange={(e) => setNa({ ...na, received_date: e.target.value })} required /></div>
+              <div style={{ flexBasis: 130 }}><label>Məbləğ, AZN</label><input type="number" step="any" min="0" inputMode="decimal" value={na.amount} onChange={(e) => setNa({ ...na, amount: e.target.value })} required /></div>
+              <div style={{ flexBasis: 160 }}><label>Üsul</label><select value={na.method} onChange={(e) => setNa({ ...na, method: e.target.value })}><option value="Bank transfer">Bank köçürməsi</option><option value="Cash">Nağd</option></select></div>
+              <div style={{ flexGrow: 2 }}><label>Qeyd</label><input value={na.note} onChange={(e) => setNa({ ...na, note: e.target.value })} placeholder="məs. 1-ci avans, 30%" /></div>
+              <div style={{ flexGrow: 0 }}><button>Avans əlavə et</button></div>
+            </form>}
+          </div>
           <div className="card" style={{ marginTop: 12 }}>
             <h3 style={{ margin: 0 }}>Xərc növləri</h3>
             <CostSplit costs={{ Materials: dash.materials_net, Labour: dash.labour_net, Transport: dash.transport_net, Other: dash.other_net }} />
@@ -195,7 +238,7 @@ export default function ProjectDetail() {
         <table>
           <thead><tr><th>Kod</th><th>Ad</th><th>Vahid</th><th className="num">Büdcə miqdarı</th><th className="num">Büdcə qiyməti</th><th className="num">Büdcə cəmi</th><th className="num">Alınan miqdar</th><th className="num">Orta ödənilən qiymət</th><th className="num">Xərclənib (ƏDV-siz)</th><th className="num">Qalıq</th><th></th></tr></thead>
           <tbody>
-            {items.map((b) => {
+            {pageItems.map((b) => {
               const u = usage(b.id)
               const overQty = u.qty > Number(b.quantity) && Number(b.quantity) > 0
               const overPrice = u.maxPrice != null && Math.round(u.maxPrice * 1e4) > Math.round(Number(b.unit_price) * 1e4)
@@ -219,6 +262,8 @@ export default function ProjectDetail() {
           </tbody>
           <tfoot><tr><td colSpan={5}>Cəmi</td><td className="num">{azn(items.reduce((a, b) => a + Number(b.quantity) * Number(b.unit_price), 0))}</td><td></td><td></td><td className="num">{azn(lines.filter((l) => l.budget_item_id).reduce((a, l) => a + Number(l.net_total), 0))}</td><td></td><td></td></tr></tfoot>
         </table>
+        <Pager page={curPage} pages={pages} onPage={setPage} />
+        {pages > 1 && <p className="muted" style={{ textAlign: 'center', margin: '0 0 10px' }}>{(curPage - 1) * PAGE + 1}–{Math.min(curPage * PAGE, items.length)} / {items.length} maddə</p>}
       </div>
       {isAdmin && (
         <form className="card row" onSubmit={addItem} style={{ alignItems: 'flex-end' }}>
