@@ -81,6 +81,10 @@ export default function BoqImport({ projectId, projectCode, existingCodes, onDon
   const set = (i: number, patch: Partial<BoqRow>) => setRows((rs) => rs!.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   const chosen = rows?.filter((r) => r.include) ?? []
   const total = chosen.reduce((a, r) => a + r.quantity * budgetPrice(r, mode), 0)
+  // totals of the selected rows (quantity × unit price)
+  const sumMat = chosen.reduce((a, r) => a + r.quantity * (r.material_price ?? 0), 0)
+  const sumLab = chosen.reduce((a, r) => a + r.quantity * (r.labour_price ?? 0), 0)
+  const sumAll = chosen.reduce((a, r) => a + r.quantity * (r.unit_total ?? (r.material_price ?? 0) + (r.labour_price ?? 0)), 0)
   const hasSplit = rows?.some((r) => r.material_price != null && r.labour_price != null && (r.labour_price ?? 0) > 0)
   const open = list.filter((b) => b.status !== 'done')
 
@@ -116,6 +120,12 @@ export default function BoqImport({ projectId, projectCode, existingCodes, onDon
             <p style={{ margin: 0 }}><b>{source?.name}</b> · {rows.length} sətir tapıldı, {chosen.length} seçilib · Büdcə cəmi <b>{azn(total)}</b> (ƏDV-siz)</p>
             <button className="secondary small" onClick={() => { setRows(null); setSource(null) }}><X size={14} /> Ləğv et</button>
           </div>
+          <div className="boq-sums">
+            {hasSplit && <div><span>Material cəmi</span><b>{azn(sumMat)}</b></div>}
+            {hasSplit && <div><span>İşçilik cəmi</span><b>{azn(sumLab)}</b></div>}
+            <div><span>Yekun (BOQ üzrə)</span><b>{azn(sumAll)}</b></div>
+            <div><span>Büdcəyə yazılacaq</span><b>{azn(total)}</b></div>
+          </div>
           {hasSplit && (
             <div className="seg">
               <span>Büdcə qiyməti kimi:</span>
@@ -141,6 +151,8 @@ export default function BoqImport({ projectId, projectCode, existingCodes, onDon
                   </tr>
                 ))}
               </tbody>
+              <tfoot><tr className="boq-total"><td></td><td colSpan={4}>Cəmi ({chosen.length} seçilmiş sətir, ƏDV-siz)</td>
+                <td className="num">{hasSplit ? azn(sumMat) : '–'}</td><td className="num">{hasSplit ? azn(sumLab) : '–'}</td><td className="num">{azn(total)}</td><td className="muted">Yekun {azn(sumAll)}</td></tr></tfoot>
             </table>
           </div>
           <div className="actions"><button onClick={confirm} disabled={busy}>{busy ? 'Saxlanılır…' : `${chosen.length} maddəni büdcəyə əlavə et`}</button></div>
