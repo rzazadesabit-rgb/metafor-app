@@ -89,7 +89,7 @@ export default function Home() {
 
       {pipes.length > 0 && (
         <div className="pipes">
-          <div className="pipes-head"><h2>Layihələr: xərc və büdcə</h2><span className="muted pipes-legend"><i className="lg-fill" />xərc <i className="lg-valve" />büdcə <i className="lg-adv" />alınan avans · ƏDV-siz</span></div>
+          <div className="pipes-head"><h2>Layihələr: xərc və büdcə</h2><span className="muted pipes-legend"><i className="lg-fill" />xərc <i className="lg-adv" />alınan avans · ƏDV-siz</span></div>
           {pipes.map(({ p, spent: sp, budget: bu, adv: av }) => {
             const hot = bu > 0 && sp > bu
             const share = bu > 0 ? sp / bu : null
@@ -98,7 +98,6 @@ export default function Home() {
                 <div className="name">{p.code}<small>{p.name}</small></div>
                 <div className="pipe" role="img" aria-label={`${p.code}: ${azn(sp)} AZN xərclənib${bu ? `, büdcə ${azn(bu)} AZN` : ''}`}>
                   <div className={hot ? 'fill hot' : 'fill'} style={{ width: `${Math.max(sp > 0 ? 1.5 : 0, (sp / scale) * 100)}%` }} />
-                  {bu > 0 && <div className="valve" style={{ left: `${(bu / scale) * 100}%` }} />}
                   {av > 0 && <div className="adv-mark" style={{ left: `${(av / scale) * 100}%` }} title={`Alınan avans: ${azn(av)} AZN`} />}
                 </div>
                 <div className="fig"><strong>{azn(sp)}</strong> / {bu ? azn(bu) : '—'}
