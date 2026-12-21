@@ -84,7 +84,8 @@ export default function BoqImport({ projectId, projectCode, existingCodes, onDon
   // totals of the selected rows (quantity × unit price)
   const sumMat = chosen.reduce((a, r) => a + r.quantity * (r.material_price ?? 0), 0)
   const sumLab = chosen.reduce((a, r) => a + r.quantity * (r.labour_price ?? 0), 0)
-  const sumAll = chosen.reduce((a, r) => a + r.quantity * (r.unit_total ?? (r.material_price ?? 0) + (r.labour_price ?? 0)), 0)
+  const rowUnit = (r: BoqRow) => r.unit_total ?? (r.material_price ?? 0) + (r.labour_price ?? 0)
+  const sumAll = chosen.reduce((a, r) => a + r.quantity * rowUnit(r), 0)
   const hasSplit = rows?.some((r) => r.material_price != null && r.labour_price != null && (r.labour_price ?? 0) > 0)
   const open = list.filter((b) => b.status !== 'done')
 
@@ -120,12 +121,6 @@ export default function BoqImport({ projectId, projectCode, existingCodes, onDon
             <p style={{ margin: 0 }}><b>{source?.name}</b> · {rows.length} sətir tapıldı, {chosen.length} seçilib · Büdcə cəmi <b>{azn(total)}</b> (ƏDV-siz)</p>
             <button className="secondary small" onClick={() => { setRows(null); setSource(null) }}><X size={14} /> Ləğv et</button>
           </div>
-          <div className="boq-sums">
-            {hasSplit && <div><span>Material cəmi</span><b>{azn(sumMat)}</b></div>}
-            {hasSplit && <div><span>İşçilik cəmi</span><b>{azn(sumLab)}</b></div>}
-            <div><span>Yekun (BOQ üzrə)</span><b>{azn(sumAll)}</b></div>
-            <div><span>Büdcəyə yazılacaq</span><b>{azn(total)}</b></div>
-          </div>
           {hasSplit && (
             <div className="seg">
               <span>Büdcə qiyməti kimi:</span>
@@ -135,7 +130,7 @@ export default function BoqImport({ projectId, projectCode, existingCodes, onDon
           )}
           <div className="table-wrap" style={{ maxHeight: 460 }}>
             <table>
-              <thead><tr><th><input type="checkbox" checked={chosen.length === rows.length} onChange={(e) => setRows(rows.map((r) => ({ ...r, include: e.target.checked })))} /></th><th>Kod</th><th>Ad</th><th>Vahid</th><th className="num">Miqdar</th><th className="num">Material</th><th className="num">İşçilik</th><th className="num">Büdcə qiyməti</th><th>Marka</th></tr></thead>
+              <thead><tr><th><input type="checkbox" checked={chosen.length === rows.length} onChange={(e) => setRows(rows.map((r) => ({ ...r, include: e.target.checked })))} /></th><th>Kod</th><th>Ad</th><th>Vahid</th><th className="num">Miqdar</th><th className="num">Material vahid qiyməti</th><th className="num">İşçilik vahid qiyməti</th><th className="num">Cəmi material</th><th className="num">Cəmi işçilik</th><th className="num">Cəmi</th><th>Marka</th></tr></thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={i} className={r.include ? '' : 'off'}>
@@ -146,13 +141,15 @@ export default function BoqImport({ projectId, projectCode, existingCodes, onDon
                     <td className="num"><input type="number" step="any" style={{ width: 80 }} value={r.quantity} onChange={(e) => set(i, { quantity: Number(e.target.value) || 0 })} /></td>
                     <td className="num">{r.material_price != null ? azn(r.material_price) : '–'}</td>
                     <td className="num">{r.labour_price != null ? azn(r.labour_price) : '–'}</td>
-                    <td className="num"><b>{azn(budgetPrice(r, mode))}</b></td>
+                    <td className="num">{r.material_price != null ? azn(r.quantity * r.material_price) : '–'}</td>
+                    <td className="num">{r.labour_price != null ? azn(r.quantity * r.labour_price) : '–'}</td>
+                    <td className="num"><b>{azn(r.quantity * rowUnit(r))}</b></td>
                     <td className="muted">{r.brand}</td>
                   </tr>
                 ))}
               </tbody>
               <tfoot><tr className="boq-total"><td></td><td colSpan={4}>Cəmi ({chosen.length} seçilmiş sətir, ƏDV-siz)</td>
-                <td className="num">{hasSplit ? azn(sumMat) : '–'}</td><td className="num">{hasSplit ? azn(sumLab) : '–'}</td><td className="num">{azn(total)}</td><td className="muted">Yekun {azn(sumAll)}</td></tr></tfoot>
+                <td></td><td></td><td className="num">{azn(sumMat)}</td><td className="num">{azn(sumLab)}</td><td className="num">{azn(sumAll)}</td><td></td></tr></tfoot>
             </table>
           </div>
           <div className="actions"><button onClick={confirm} disabled={busy}>{busy ? 'Saxlanılır…' : `${chosen.length} maddəni büdcəyə əlavə et`}</button></div>
