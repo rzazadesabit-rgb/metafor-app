@@ -104,7 +104,7 @@ export default function PurchaseDetail() {
           <div><label>Təchizatçı</label>{supplier?.name}</div>
           <div><label>Faktura / qəbz</label>{p.document_no || '—'}</div>
           <div><label>Qeyd edən</label>{by?.full_name}</div>
-          <div><label>Cəmi</label><strong>{azn(total)} AZN</strong></div>
+          <div><label>Cəmi</label><strong>{azn(total)} AZN</strong>{p.currency && p.currency !== 'AZN' && <div className="muted">≈ {azn(total / Number(p.fx_rate || 1))} {p.currency} · kurs {Number(p.fx_rate)}</div>}</div>
           <div><label>Təchizatçıya ödənilib</label>{azn(paid)} AZN</div>
           {p.note && <div style={{ flexBasis: '100%' }}><label>Qeyd</label>{p.note}</div>}
         </div>
@@ -137,7 +137,7 @@ export default function PurchaseDetail() {
             {lines.map((l) => (
               <tr key={l.id} className={l.budget_check === 'Over budget' ? 'over' : ''}>
                 <td>{l.project_code}</td><td>{l.description}</td><td>{l.brand}</td>
-                <td className="num">{Number(l.quantity)} {az(l.unit)}</td><td className="num">{azn(l.doc_unit_price)}</td>
+                <td className="num">{Number(l.quantity)} {az(l.unit)}</td><td className="num">{azn(l.doc_unit_price)}{l.orig_unit_price != null && p.currency && p.currency !== 'AZN' && <div className="muted">{azn(l.orig_unit_price)} {p.currency}</div>}</td>
                 <td>{az(l.vat_mode)}{l.vat_mode !== 'No VAT' ? ` ${Math.round(Number(l.vat_rate) * 100)}%` : ''}</td>
                 <td className="num">{azn(l.net_unit_price)}</td><td className="num">{azn(l.budget_unit_price)}</td>
                 <td className="num">{pct(l.price_diff_pct)}</td><td className="num">{azn(l.gross_total)}</td>

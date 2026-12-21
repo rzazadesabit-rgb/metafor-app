@@ -18,6 +18,7 @@ export interface LineDraft {
   doc_unit_price: string
   vat_mode: VatMode
   vat_rate: string // percent, e.g. "18"
+  orig_unit_price?: string // price in the document's currency (USD/EUR), when doc_unit_price was converted to AZN
   check?: Partial<Record<'description' | 'unit' | 'quantity' | 'doc_unit_price' | 'budget_item_id', true>> // read from a document: please check
 }
 
@@ -35,13 +36,16 @@ export function lineCalc(l: LineDraft, budgetPrice: number | null | undefined) {
   return { ...t, status, diff }
 }
 
-export default function LineEditor({ line, index, onChange, onRemove }: {
+export default function LineEditor({ line, index, onChange, onRemove, priceFactor = 1, currency = 'AZN' }: {
   line: LineDraft; index: number; onChange: (l: LineDraft) => void; onRemove?: () => void
+  priceFactor?: number // discount × exchange rate: turns the typed price into what was really paid in AZN
+  currency?: string
 }) {
   const { projects, budget } = useData()
   const items = budget.filter((b) => b.project_id === line.project_id)
   const bi = budget.find((b) => b.id === line.budget_item_id)
-  const c = lineCalc(line, bi?.unit_price)
+  const c = lineCalc(priceFactor === 1 ? line : { ...line, doc_unit_price: String((Number(line.doc_unit_price) || 0) * priceFactor) }, bi?.unit_price)
+  const shown = lineCalc(line, null) // in the document's currency
   const set = (patch: Partial<LineDraft>) => {
     // editing a field means the person has checked it
     const check = { ...line.check }
@@ -75,8 +79,8 @@ export default function LineEditor({ line, index, onChange, onRemove }: {
         <div className={`${ck('description')} lc-name`}><label>Malın adı</label><input value={line.description} required onChange={(e) => set({ description: e.target.value })} /></div>
         <div className={ck('quantity')}><label>Miqdar</label><input type="number" step="any" inputMode="decimal" value={line.quantity} required onChange={(e) => set({ quantity: e.target.value })} /></div>
         <div className={ck('unit')}><label>Vahid</label><UnitSelect value={line.unit} required onChange={(v) => set({ unit: v })} /></div>
-        <div className={ck('doc_unit_price')}><label>Vahid qiymət</label><input type="number" step="any" min="0" inputMode="decimal" value={line.doc_unit_price} required onChange={(e) => set({ doc_unit_price: e.target.value })} /></div>
-        <div className="field lc-sum"><label>Cəmi</label><div className="lc-sum-v">{filled ? azn(c.gross) : '—'}</div></div>
+        <div className={ck('doc_unit_price')}><label>Vahid qiymət{currency !== 'AZN' ? `, ${currency}` : ''}</label><input type="number" step="any" min="0" inputMode="decimal" value={line.doc_unit_price} required onChange={(e) => set({ doc_unit_price: e.target.value })} /></div>
+        <div className="field lc-sum"><label>Cəmi</label><div className="lc-sum-v">{filled ? azn(shown.gross) : '—'}</div></div>
       </div>
       <div className="lc-grid2">
         <div className={ck('budget_item_id')}><label>Büdcə maddəsi</label>
@@ -94,7 +98,7 @@ export default function LineEditor({ line, index, onChange, onRemove }: {
         <div className="warn">Büdcə qiyməti {azn(bi?.unit_price)} AZN/{az(line.unit)}, alınıb {azn(c.netUnit)} (ƏDV-siz). Bu sətirdə +{azn((c.netUnit - (bi?.unit_price ?? 0)) * (Number(line.quantity) || 0))} AZN.</div>
       )}
       <button type="button" className="link-btn" onClick={() => setMore(!more)}>
-        {more ? 'Gizlət' : 'Ətraflı'}: {proj?.code ?? 'layihə?'} · {az(line.category)} · {az(line.vat_mode)}{line.vat_mode !== 'No VAT' ? ` ${line.vat_rate}%` : ''}{filled ? ` · ƏDV-siz ${azn(c.netTotal)}` : ''}
+        {more ? 'Gizlət' : 'Ətraflı'}: {proj?.code ?? 'layihə?'} · {az(line.category)} · {az(line.vat_mode)}{line.vat_mode !== 'No VAT' ? ` ${line.vat_rate}%` : ''}{filled ? ` · ƏDV-siz ${azn(c.netTotal)}${currency !== 'AZN' ? ' AZN' : ''}` : ''}
       </button>
       {more && (
         <div className="lc-grid2 lc-more">
@@ -129,6 +133,7 @@ export function draftToRow(l: LineDraft) {
     unit: l.unit.trim() || 'ədəd',
     quantity: Number(l.quantity),
     doc_unit_price: Number(l.doc_unit_price),
+    orig_unit_price: l.orig_unit_price ? Number(l.orig_unit_price) : null,
     vat_mode: l.vat_mode,
     vat_rate: (Number(l.vat_rate) || 0) / 100,
   }

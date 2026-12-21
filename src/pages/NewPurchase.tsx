@@ -1,4 +1,5 @@
 import { normUnit } from '../lib/units'
+import { serverCall } from '../lib/server'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useData } from '../lib/data'
@@ -50,11 +51,26 @@ export default function NewPurchase() {
   const [picked, setPicked] = useState<{ files: File[]; mode: 'claude' | 'self' } | null>(null)
   const [claudeNote, setClaudeNote] = useState('')
   const [discount, setDiscount] = useState('')
+  const [currency, setCurrency] = useState<'AZN' | 'USD' | 'EUR'>('AZN')
+  const [fxRate, setFxRate] = useState('')
+  const [fxNote, setFxNote] = useState('')
   const [ownNote, setOwnNote] = useState('')
   const [transportAmount, setTransportAmount] = useState('')
   const [docType, setDocType] = useState('Materials')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  // Mərkəzi Bank rate for the invoice date; it can be overwritten by hand.
+  useEffect(() => {
+    if (currency === 'AZN' || !date) { setFxNote(''); return }
+    let gone = false
+    setFxNote('Kurs yüklənir…')
+    serverCall<{ USD: number; EUR: number; date: string }>(`/fx?date=${date}`)
+      .then((r) => { if (gone) return; setFxRate(String(r[currency])); setFxNote(`Mərkəzi Bankın ${r.date.split('-').reverse().join('.')} kursu`) })
+      .catch((e) => { if (!gone) setFxNote(e instanceof Error ? e.message : 'Kurs tapılmadı. Əl ilə yazın.') })
+    return () => { gone = true }
+  }, [currency, date])
+  const rate = currency === 'AZN' ? 1 : Number(fxRate) || 0
 
   // Transport cost on this document becomes one extra line of type "Nəqliyyat" on the main project.
   const transportLine = useMemo<LineDraft | null>(() => {
@@ -68,10 +84,17 @@ export default function NewPurchase() {
   const disc = Math.max(0, Number(discount) || 0)
   const discFactor = disc > 0 && goodsGross > 0 && disc < goodsGross ? (goodsGross - disc) / goodsGross : 1
   const allLines = useMemo(() => {
-    const goods = discFactor === 1 ? lines : lines.map((l) => ({ ...l, doc_unit_price: String(Math.round((Number(l.doc_unit_price) || 0) * discFactor * 10000) / 10000) }))
+    // Prices are stored in AZN: the document's price (after discount) times the rate; the document price is kept too.
+    const r4 = (n: number) => Math.round(n * 10000) / 10000
+    const goods = discFactor === 1 && rate === 1 ? lines : lines.map((l) => {
+      const doc = (Number(l.doc_unit_price) || 0) * discFactor
+      return { ...l, doc_unit_price: String(r4(doc * rate)), orig_unit_price: rate !== 1 ? String(r4(doc)) : undefined }
+    })
     return transportLine ? [...goods, transportLine] : goods
-  }, [lines, transportLine, discFactor])
+  }, [lines, transportLine, discFactor, rate])
 
+  // the same total in the document's currency (for comparing with the document)
+  const docSum = (g: number) => (currency === 'AZN' || !(rate > 0) ? g : round2((g - (transportLine ? lineCalc(transportLine, null).gross : 0)) / rate))
   const totals = useMemo(() => {
     let net = 0, vat = 0, gross = 0, over = 0
     for (const l of allLines) {
@@ -99,6 +122,8 @@ export default function NewPurchase() {
       if (p.status === 'confirmed') { nav(`/purchases/${p.id}`, { replace: true }); return }
       setDraftNo(p.purchase_no)
       if (p.claude_note) setOwnNote(p.claude_note)
+      if (p.currency && p.currency !== 'AZN') { setCurrency(p.currency); if (p.fx_rate && Number(p.fx_rate) !== 1) setFxRate(String(p.fx_rate)) }
+      else if (p.draft?.currency && p.draft.currency !== 'AZN') setCurrency(p.draft.currency)
       if (p.discount_amount != null) setDiscount(String(p.discount_amount)); else if (p.draft?.discount) setDiscount(String(p.draft.discount))
       setTransportOwn(!!p.transport_own); if (p.transport_amount != null) setTransportAmount(String(p.transport_amount))
       const docs = await Promise.all((p.documents ?? []).map(async (d: { id: string; storage_path: string; file_name: string }) => {
@@ -234,6 +259,7 @@ export default function NewPurchase() {
     const amount = paidHow === 'unpaid' ? 0 : Number(payAmount || totals.gross)
     if (paidHow !== 'unpaid' && !(amount > 0)) { setError('Ödənilən məbləği daxil edin.'); return }
     if (disc > 0 && discFactor === 1) { setError('Endirim malların cəmindən az olmalıdır.'); return }
+    if (currency !== 'AZN' && !(rate > 0)) { setError(`${currency} kursunu yazın.`); return }
     setBusy(true)
     try {
       let p: { id: string; purchase_no: string }
@@ -241,13 +267,13 @@ export default function NewPurchase() {
         const { data: ins, error: e2 } = await supabase.from('purchase_lines').insert(allLines.map((l) => ({ ...draftToRow(l), purchase_id: draftId }))).select('id')
         if (e2) throw e2
         const { data: up, error: e1 } = await supabase.from('purchases')
-          .update({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, status: 'confirmed', discount_amount: discFactor !== 1 ? disc : null, transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null, reject_reason: null })
+          .update({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, status: 'confirmed', currency, fx_rate: rate, discount_amount: discFactor !== 1 ? disc : null, transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null, reject_reason: null })
           .eq('id', draftId).neq('status', 'confirmed').select().single()
         if (e1 || !up) { await supabase.from('purchase_lines').delete().in('id', (ins ?? []).map((x) => x.id)); throw e1 ?? new Error('Bu alış artıq təsdiqlənib.') }
         p = up
       } else {
         const { data: created, error: e1 } = await supabase.from('purchases')
-          .insert({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, discount_amount: discFactor !== 1 ? disc : null, transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null })
+          .insert({ purchase_date: date, supplier_id: supplierId, document_no: docNo || null, note: note || null, currency, fx_rate: rate, discount_amount: discFactor !== 1 ? disc : null, transport_own: transportOwn, transport_amount: transportOwn ? null : Number(transportAmount) || null })
           .select().single()
         if (e1) throw e1
         const { error: e2 } = await supabase.from('purchase_lines').insert(allLines.map((l) => ({ ...draftToRow(l), purchase_id: created.id })))
@@ -387,8 +413,8 @@ export default function NewPurchase() {
           {draftInfo.paidHint && <div style={{ marginTop: 6 }}>Ödənişlə bağlı sənəddə: {draftInfo.paidHint}</div>}
           {draftInfo.total != null && (
             <div style={{ marginTop: 6 }}>
-              Sənəddəki cəm: <strong>{azn(draftInfo.total)} AZN</strong> · aşağıdakı malların cəmi: <strong>{azn(totals.gross)} AZN</strong>
-              {Math.abs(draftInfo.total - totals.gross) <= 0.05 ? ' ✓' : Math.abs(draftInfo.total - totals.net) <= 0.05 ? ' (ƏDV-siz cəmlə üst-üstə düşür: ƏDV ayarını yoxlayın)' : ' (fərqlidir: yoxlayın)'}
+              Sənəddəki cəm: <strong>{azn(draftInfo.total)} {currency}</strong> · aşağıdakı malların cəmi: <strong>{azn(docSum(totals.gross))} {currency}</strong>
+              {Math.abs(draftInfo.total - docSum(totals.gross)) <= 0.05 ? ' ✓' : Math.abs(draftInfo.total - docSum(totals.net)) <= 0.05 ? ' (ƏDV-siz cəmlə üst-üstə düşür: ƏDV ayarını yoxlayın)' : ' (fərqlidir: yoxlayın)'}
             </div>
           )}
         </div>
@@ -402,8 +428,8 @@ export default function NewPurchase() {
           {parsed.method === 'ocr' && <> Şəkildən oxuyanda rəqəmlər səhv oxuna bilər, ona görə hər qiyməti yoxlayın.</>}
           {parsed.docTotal != null && (
             <div style={{ marginTop: 6 }}>
-              Sənəddəki cəm: <strong>{azn(parsed.docTotal)} AZN</strong> · aşağıdakı malların cəmi: <strong>{azn(totals.gross)} AZN</strong>
-              {Math.abs(parsed.docTotal - totals.gross) <= 0.05 ? ' ✓' : Math.abs(parsed.docTotal - totals.net) <= 0.05 ? ' (ƏDV-siz cəmlə üst-üstə düşür: ƏDV ayarını yoxlayın)' : ' (fərqlidir: hansısa mal əskik ola və ya səhv oxuna bilər)'}
+              Sənəddəki cəm: <strong>{azn(parsed.docTotal)} {currency}</strong> · aşağıdakı malların cəmi: <strong>{azn(docSum(totals.gross))} {currency}</strong>
+              {Math.abs(parsed.docTotal - docSum(totals.gross)) <= 0.05 ? ' ✓' : Math.abs(parsed.docTotal - docSum(totals.net)) <= 0.05 ? ' (ƏDV-siz cəmlə üst-üstə düşür: ƏDV ayarını yoxlayın)' : ' (fərqlidir: hansısa mal əskik ola və ya səhv oxuna bilər)'}
             </div>
           )}
         </div>
@@ -413,6 +439,18 @@ export default function NewPurchase() {
           <div className={check.date ? 'field uncertain' : 'field'}><label>Tarix</label><input type="date" value={date} onChange={(e) => { setDate(e.target.value); unflag('date') }} required /></div>
           <div className={check.docNo ? 'field uncertain' : 'field'}><label>Faktura / qəbz nömrəsi</label><input value={docNo} onChange={(e) => { setDocNo(e.target.value); unflag('docNo') }} /></div>
         </div>
+        <div className="row">
+          <div className="field" style={{ flex: '0 0 130px' }}><label>Valyuta</label>
+            <select value={currency} onChange={(e) => setCurrency(e.target.value as 'AZN' | 'USD' | 'EUR')}>
+              <option value="AZN">AZN ₼</option><option value="USD">USD $</option><option value="EUR">EUR €</option>
+            </select>
+          </div>
+          {currency !== 'AZN' && <div className="field"><label>Kurs: 1 {currency} = ? AZN</label>
+            <input type="number" step="any" min="0" inputMode="decimal" value={fxRate} onChange={(e) => { setFxRate(e.target.value); setFxNote('Əl ilə yazılıb') }} required />
+            {fxNote && <div className="muted">{fxNote}</div>}
+          </div>}
+        </div>
+        {currency !== 'AZN' && <div className="muted" style={{ marginBottom: 8 }}>Malların qiymətlərini sənəddəki kimi {currency} ilə yazın. Hesablarda və büdcə yoxlamasında AZN-ə çevrilir.</div>}
         <div className={check.supplier ? 'field uncertain' : 'field'}><label>Təchizatçı</label><SupplierPicker value={supplierId} onChange={(id) => { setSupplierId(id); unflag('supplier') }} required />
           {draftId && !supplierId && draftInfo?.supplierName && <div className="muted">Claude təchizatçını belə oxudu: <strong>{draftInfo.supplierName}</strong>{draftInfo.vatNo ? ` (VÖEN ${draftInfo.vatNo})` : ''}. Siyahıda yoxdursa: <a href="#" onClick={(e) => { e.preventDefault(); addSupplierFromDraft() }}>bu adla əlavə et</a></div>}
           {supplierHint && <div className="muted">Təchizatçı tanınmadı{parsed.vatNo ? ` (VÖEN ${parsed.vatNo})` : ''}. Sənədin yuxarısı: “{parsed.headLines.slice(0, 3).join(' · ')}”. Siyahıdan seçin və ya + Yeni basın.</div>}
@@ -437,7 +475,7 @@ export default function NewPurchase() {
       </div>
 
       {lines.map((l, i) => (
-        <LineEditor key={i} line={l} index={i}
+        <LineEditor key={i} line={l} index={i} priceFactor={discFactor * rate} currency={currency}
           onChange={(nl) => setLines(lines.map((x, j) => (j === i ? nl : x)))}
           onRemove={lines.length > 1 ? () => setLines(lines.filter((_, j) => j !== i)) : undefined} />
       ))}
@@ -447,8 +485,9 @@ export default function NewPurchase() {
 
       <div className="card" style={{ marginTop: 14 }}>
         {discFactor !== 1 && <div className="muted">Endirimsiz cəm: {azn(round2(goodsGross + (transportLine ? lineCalc(transportLine, null).gross : 0)))} AZN · endirim −{azn(disc)} AZN</div>}
+        {currency !== 'AZN' && rate > 0 && <div className="muted">Sənəddə: {azn(round2((totals.gross - (transportLine ? lineCalc(transportLine, null).gross : 0)) / rate))} {currency} · kurs {rate}{transportLine ? ' (nəqliyyat AZN ilə)' : ''}</div>}
         <div><strong>Cəmi: {azn(totals.gross)} AZN</strong> <span className="muted">(ƏDV-siz {azn(totals.net)}, ƏDV {azn(totals.vat)})</span></div>
-        <div className="field discount-field"><label>Endirim (AZN, sənəddəki kimi)</label>
+        <div className="field discount-field"><label>Endirim ({currency}, sənəddəki kimi)</label>
           <input type="number" step="any" min="0" inputMode="decimal" placeholder="0.00" value={discount} onChange={(e) => setDiscount(e.target.value)} />
           {discFactor !== 1 && <div className="muted">Endirim malların qiymətlərinə nisbətən bölünür, büdcə yoxlaması ödənilən qiymətlə aparılır.</div>}
         </div>

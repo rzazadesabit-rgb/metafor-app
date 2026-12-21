@@ -92,6 +92,13 @@ export default function ProjectDetail() {
     if (error) setErr(azError(error)); else reload()
   }
 
+  async function clearBudget() {
+    if (!project || !items.length) return
+    if (!confirm(`${project.code} layihəsinin bütün büdcəsi (${items.length} maddə) silinsin?\n\nAlışlar silinmir, amma onlara bağlı sətirlər "Büdcədə yoxdur" kimi görünəcək. Bunu geri qaytarmaq olmaz.`)) return
+    const { error } = await supabase.from('budget_items').delete().eq('project_id', project.id)
+    if (error) setErr(azError(error)); else reload()
+  }
+
   async function importBudget(file: File | undefined) {
     if (!file) return
     setErr(''); setMsg('')
@@ -178,7 +185,10 @@ export default function ProjectDetail() {
 
       <div className="actions" style={{ justifyContent: 'space-between' }}>
         <h2>Büdcə / təklif (qiymətlər ƏDV-siz)</h2>
-        {isAdmin && <label className="btn secondary" style={{ margin: 0, color: 'var(--blue)' }} title="Sadə şablon: Mal kodu, Malın adı, Vahid, Büdcə miqdarı, Büdcə vahid qiyməti">Şablon Excel idxalı<input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => importBudget(e.target.files?.[0])} /></label>}
+        {isAdmin && <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
+          {items.length > 0 && <button type="button" className="secondary danger" onClick={clearBudget}>Büdcəni sil ({items.length})</button>}
+          <label className="btn secondary" style={{ margin: 0, color: 'var(--blue)' }} title="Sadə şablon: Mal kodu, Malın adı, Vahid, Büdcə miqdarı, Büdcə vahid qiyməti">Şablon Excel idxalı<input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => importBudget(e.target.files?.[0])} /></label>
+        </span>}
       </div>
       {isAdmin && <BoqImport projectId={project.id} projectCode={project.code} existingCodes={new Set(items.map((b) => b.item_code))} onDone={reload} />}
       <div className="table-wrap card" style={{ padding: 0 }}>

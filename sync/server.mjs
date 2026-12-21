@@ -9,6 +9,7 @@
 //      SETUP_KEY (protects the connect page), DROPBOX_PROJECTS_ROOT, DROPBOX_INBOX, CLAUDE_KEY, APP_URL,
 //      optional DROPBOX_API / DROPBOX_CONTENT / DROPBOX_AUTH (base URLs, for tests), INTERVAL_SECONDS,
 //      BACKUP_DIR, BACKUP_HOUR, BACKUP_KEEP_DAYS, NO_TIMERS=1 (tests).
+import { rates } from './fx.mjs'
 import http from 'node:http'
 import { env, SB, APP_KEY, APP_SECRET, API, AUTH, log, sb, getSecret, setSecret, accessToken, resetDropboxToken,
   dropboxUpload, storageGet, cors, json, readBody, clean, userFromRequest } from './common.mjs'
@@ -81,7 +82,7 @@ export function cleanDraft(d) {
   })).filter((l) => l.description)
   return {
     date, document_no: str(d?.document_no, 60), supplier_name: str(d?.supplier_name, 150), supplier_vat_no: str(d?.supplier_vat_no, 20),
-    vat_mode: vat, vat_rate: num(d?.vat_rate), doc_total: num(d?.doc_total), net_total: num(d?.net_total), discount: num(d?.discount),
+    vat_mode: vat, vat_rate: num(d?.vat_rate), doc_total: num(d?.doc_total), net_total: num(d?.net_total), discount: num(d?.discount), currency: ['AZN', 'USD', 'EUR'].includes(String(d?.currency ?? '').toUpperCase()) ? String(d.currency).toUpperCase() : null,
     paid_hint: str(d?.paid_hint, 100), notes: str(d?.notes, 1000), unsure_fields: Array.isArray(d?.unsure_fields) ? d.unsure_fields.map(String).slice(0, 20) : [], lines,
   }
 }
@@ -174,6 +175,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/health') { res.end('ok'); return }
     if (url.pathname.startsWith('/admin/')) return await adminApi(req, res, url)
     if (url.pathname === '/push/key') return json(res, 200, { key: (await vapid()).publicKey })
+    if (url.pathname === '/fx' && req.method === 'GET') {
+      const date = url.searchParams.get('date') || new Date().toISOString().slice(0, 10)
+      try { return json(res, 200, await rates(date)) } catch (e) { return json(res, e.status || 500, { error: e.message }) }
+    }
     // Saves this device for the signed-in user. Done here (not from the browser) so a device that was
     // used by another account before simply moves to the current one.
     if (url.pathname === '/push/subscribe' && req.method === 'POST') {

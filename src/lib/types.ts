@@ -17,6 +17,7 @@ export interface BudgetItem {
 export interface Purchase {
   id: string; purchase_no: string; purchase_date: string; supplier_id: string | null; document_no: string | null
   note: string | null; recorded_by: string; created_at: string
+  currency?: 'AZN' | 'USD' | 'EUR'; fx_rate?: number
   status: 'reading' | 'review' | 'confirmed' | 'rejected'; draft: ClaudeDraft | null; draft_project_id: string | null
   ai_read_at: string | null; ai_error: string | null
 }
@@ -29,7 +30,7 @@ export interface ClaudeDraft {
 }
 export interface LineChecked {
   id: string; purchase_id: string; project_id: string; budget_item_id: string | null; description: string
-  brand: string | null; category: string; unit: string; quantity: number; doc_unit_price: number; vat_mode: VatMode
+  brand: string | null; category: string; unit: string; quantity: number; doc_unit_price: number; orig_unit_price?: number | null; vat_mode: VatMode
   vat_rate: number; net_unit_price: number; net_total: number; vat_amount: number; gross_total: number
   purchase_no: string; purchase_date: string; supplier_id: string | null; document_no: string | null; recorded_by: string
   supplier_name: string | null; project_code: string; project_name: string; budget_item_code: string | null
