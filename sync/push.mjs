@@ -6,7 +6,10 @@ let ready = null
 export async function vapid() {
   if (ready) return ready
   let keys = await getSecret('vapid_keys')
-  if (!keys) { keys = webpush.generateVAPIDKeys(); await setSecret('vapid_keys', keys) }
+  // app_secrets.value is a text column, so the keys come back as a JSON string
+  if (typeof keys === 'string') { try { keys = JSON.parse(keys) } catch { keys = null } }
+  if (keys && (!keys.publicKey || !keys.privateKey)) keys = null
+  if (!keys) { keys = webpush.generateVAPIDKeys(); await setSecret('vapid_keys', JSON.stringify(keys)) }
   webpush.setVapidDetails(env('VAPID_SUBJECT', 'mailto:app@metafor.az'), keys.publicKey, keys.privateKey)
   ready = keys
   return keys
