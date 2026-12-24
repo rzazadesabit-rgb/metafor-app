@@ -6,6 +6,7 @@ import { az, azError } from '../lib/labels'
 import Avatar from '../components/Avatar'
 import PushToggle from '../components/PushToggle'
 import BioToggle from '../components/BioToggle'
+import ThemeToggle from '../components/ThemeToggle'
 import BackupStatus from '../components/BackupStatus'
 
 // Square-crop and shrink the photo before upload (max 400 px, JPEG).
@@ -92,6 +93,10 @@ export default function Profile() {
           <label className="check"><input type="checkbox" checked={me.notify_over_budget !== false} onChange={(e) => setNotify('notify_over_budget', e.target.checked)} /> Mal büdcədən baha alınanda</label>
           <p className="muted" style={{ margin: '6px 0 0', fontSize: '.8rem' }}>Geri qaytarılan sənədləriniz barədə bildiriş həmişə gəlir.</p>
         </div>
+      </div>
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>Görünüş</h2>
+        <ThemeToggle />
       </div>
       <div className="card">
         <h2 style={{ marginTop: 0 }}>Barmaq izi ilə açma</h2>

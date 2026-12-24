@@ -417,7 +417,7 @@ export default function NewPurchase() {
       {draftId && draftInfo && (
         <div className="info">
           {draftInfo.error ? <>Claude bu sənədi oxuya bilmədi ({draftInfo.error}). Zəhmət olmasa məlumatları əl ilə doldurun.</>
-            : lines.some((l) => l.description) ? <>Bu məlumatları <strong>Claude</strong> sənəddən oxuyub. Sənədlə tutuşdurun, lazım olsa düzəldin və təsdiqləyin. <span style={{ background: '#fff6c7', padding: '0 4px' }}>Sarı</span> sahələrdə Claude əmin deyil.</>
+            : lines.some((l) => l.description) ? <>Bu məlumatları <strong>Claude</strong> sənəddən oxuyub. Sənədlə tutuşdurun, lazım olsa düzəldin və təsdiqləyin. <span style={{ background: 'var(--amber-bg2)', padding: '0 4px' }}>Sarı</span> sahələrdə Claude əmin deyil.</>
             : <>Claude hələ bu sənədi oxumayıb. Gözləmədən özünüz doldura bilərsiniz.</>}
           {ownNote && <div style={{ marginTop: 6 }}>Yükləyənin Claude üçün qeydi: {ownNote}</div>}
           {draftInfo.notes && <div style={{ marginTop: 6 }}>Claude-un qeydi: {draftInfo.notes}</div>}
@@ -434,7 +434,7 @@ export default function NewPurchase() {
       {parsed && (
         <div className="info">
           {parsed.lines.length
-            ? <><strong>{parsed.lines.length} mal</strong> tapıldı. <span style={{ background: '#fff6c7', padding: '0 4px' }}>Sarı</span> sahələr avtomatik oxunub: onları sənədlə tutuşdurun. Sahəni dəyişəndə və ya ✓ Yoxlanıldı basanda sarı rəng itir.</>
+            ? <><strong>{parsed.lines.length} mal</strong> tapıldı. <span style={{ background: 'var(--amber-bg2)', padding: '0 4px' }}>Sarı</span> sahələr avtomatik oxunub: onları sənədlə tutuşdurun. Sahəni dəyişəndə və ya ✓ Yoxlanıldı basanda sarı rəng itir.</>
             : <>Mal sətirləri oxuna bilmədi. Zəhmət olmasa malları aşağıda yazın.</>}
           {parsed.method === 'ocr' && <> Şəkildən oxuyanda rəqəmlər səhv oxuna bilər, ona görə hər qiyməti yoxlayın.</>}
           {parsed.docTotal != null && (

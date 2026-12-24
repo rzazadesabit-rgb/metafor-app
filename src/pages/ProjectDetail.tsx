@@ -32,7 +32,8 @@ export default function ProjectDetail() {
   const [docs, setDocs] = useState<DocumentRow[]>([])
   const [edit, setEdit] = useState(false)
   const [pv, setPv] = useState({ code: '', name: '', client: '', status: 'Active' })
-  const [nb, setNb] = useState({ item_code: '', description: '', unit: 'ədəd', quantity: '', unit_price: '' })
+  const [nb, setNb] = useState({ item_code: '', description: '', unit: 'komplekt', quantity: '', unit_price: '', total: '' })
+  const [manual, setManual] = useState(false)
   const [dash, setDash] = useState<Record<string, number> | null>(null)
   const [report, setReport] = useState<{ busy: boolean; info: string }>({ busy: false, info: '' })
   const [msg, setMsg] = useState('')
@@ -98,11 +99,20 @@ export default function ProjectDetail() {
     if (error) setErr(azError(error)); else { setEdit(false); reload() }
   }
 
+  // Manual budget line (Sabit, Dec 25): for design work and verbal agreements a name and a total are enough;
+  // quantity and unit price are optional. Budget total is stored as quantity × unit price.
+  const nbQty = Number(nb.quantity) || 0, nbPrice = Number(nb.unit_price) || 0, nbTotal = Number(nb.total) || 0
+  const nbCalc = nbQty && nbPrice ? { q: nbQty, p: nbPrice } : nbQty && nbTotal ? { q: nbQty, p: nbTotal / nbQty } : { q: 1, p: nbPrice || nbTotal }
+  function nextCode() {
+    const used = new Set(items.map((b) => b.item_code))
+    for (let i = 1; ; i++) { const c = `E-${String(i).padStart(3, '0')}`; if (!used.has(c)) return c }
+  }
   async function addItem(e: React.FormEvent) {
     e.preventDefault(); setErr('')
-    const { error } = await supabase.from('budget_items').insert({ project_id: id, item_code: nb.item_code.trim(), description: nb.description.trim(), unit: nb.unit.trim() || 'ədəd', quantity: Number(nb.quantity) || 0, unit_price: Number(nb.unit_price) || 0 })
+    if (!nbCalc.p) { setErr('Məbləği və ya vahid qiyməti yazın.'); return }
+    const { error } = await supabase.from('budget_items').insert({ project_id: id, item_code: nb.item_code.trim() || nextCode(), description: nb.description.trim(), unit: nb.unit || 'komplekt', quantity: nbCalc.q, unit_price: Math.round(nbCalc.p * 1e4) / 1e4 })
     if (error) { setErr(azError(error)); return }
-    setNb({ item_code: '', description: '', unit: 'ədəd', quantity: '', unit_price: '' }); reload()
+    setNb({ item_code: '', description: '', unit: 'komplekt', quantity: '', unit_price: '', total: '' }); setManual(false); reload()
   }
 
   async function updateItem(biId: string, field: string, value: string) {
@@ -230,9 +240,28 @@ export default function ProjectDetail() {
         <h2>Büdcə / təklif (qiymətlər ƏDV-siz)</h2>
         {isAdmin && <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
           {items.length > 0 && <button type="button" className="secondary danger" onClick={clearBudget}>Büdcəni sil ({items.length})</button>}
+          <button type="button" className="secondary" onClick={() => setManual(!manual)}>Əl ilə əlavə et</button>
           <label className="btn secondary" style={{ margin: 0, color: 'var(--blue)' }} title="Sadə şablon: Mal kodu, Malın adı, Vahid, Büdcə miqdarı, Büdcə vahid qiyməti">Şablon Excel idxalı<input type="file" accept=".xlsx" style={{ display: 'none' }} onChange={(e) => importBudget(e.target.files?.[0])} /></label>
         </span>}
       </div>
+      {isAdmin && manual && (
+        <form className="card manual-budget" onSubmit={addItem}>
+          <h3 style={{ marginTop: 0 }}>Büdcə sətrini əl ilə əlavə et</h3>
+          <p className="muted" style={{ marginTop: 0 }}>Layihələndirmə və ya şifahi razılaşma üçün işin adı və məbləği kifayətdir. Miqdar və vahid qiymət istəyə bağlıdır. Məbləğlər ƏDV-siz, AZN.</p>
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <div style={{ flexGrow: 3 }}><label>İşin / malın adı</label><input value={nb.description} onChange={(e) => setNb({ ...nb, description: e.target.value })} required /></div>
+            <div style={{ flexBasis: 140 }}><label>Məbləğ (cəmi)</label><input type="number" step="any" min="0" inputMode="decimal" value={nbQty && nbPrice ? String(Math.round(nbQty * nbPrice * 100) / 100) : nb.total} disabled={Boolean(nbQty && nbPrice)} onChange={(e) => setNb({ ...nb, total: e.target.value })} /></div>
+          </div>
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <div style={{ flexBasis: 110 }}><label>Miqdar <span className="muted">(istəyə bağlı)</span></label><input type="number" step="any" min="0" inputMode="decimal" value={nb.quantity} onChange={(e) => setNb({ ...nb, quantity: e.target.value })} /></div>
+            <div style={{ flexBasis: 110 }}><label>Vahid</label><UnitSelect value={nb.unit} onChange={(v) => setNb({ ...nb, unit: v })} /></div>
+            <div style={{ flexBasis: 130 }}><label>Vahid qiymət <span className="muted">(istəyə bağlı)</span></label><input type="number" step="any" min="0" inputMode="decimal" value={nb.unit_price} onChange={(e) => setNb({ ...nb, unit_price: e.target.value })} /></div>
+            <div style={{ flexBasis: 110 }}><label>Kod <span className="muted">(istəyə bağlı)</span></label><input value={nb.item_code} placeholder={nextCode()} onChange={(e) => setNb({ ...nb, item_code: e.target.value })} /></div>
+          </div>
+          {nbCalc.p > 0 && <p className="muted" style={{ margin: '4px 0 0' }}>Büdcəyə yazılacaq: {nbCalc.q} {az(nb.unit)} × {azn(nbCalc.p)} = <b>{azn(nbCalc.q * nbCalc.p)} AZN</b></p>}
+          <div className="actions"><button>Əlavə et</button><button type="button" className="secondary" onClick={() => setManual(false)}>Ləğv et</button></div>
+        </form>
+      )}
       {isAdmin && <BoqImport projectId={project.id} projectCode={project.code} existingCodes={new Set(items.map((b) => b.item_code))} onDone={reload} />}
       <div className="table-wrap card" style={{ padding: 0 }}>
         <table>
@@ -265,16 +294,6 @@ export default function ProjectDetail() {
         <Pager page={curPage} pages={pages} onPage={setPage} />
         {pages > 1 && <p className="muted" style={{ textAlign: 'center', margin: '0 0 10px' }}>{(curPage - 1) * PAGE + 1}–{Math.min(curPage * PAGE, items.length)} / {items.length} maddə</p>}
       </div>
-      {isAdmin && (
-        <form className="card row" onSubmit={addItem} style={{ alignItems: 'flex-end' }}>
-          <div><label>Mal kodu</label><input value={nb.item_code} onChange={(e) => setNb({ ...nb, item_code: e.target.value })} required /></div>
-          <div style={{ flexGrow: 3 }}><label>Ad</label><input value={nb.description} onChange={(e) => setNb({ ...nb, description: e.target.value })} required /></div>
-          <div style={{ flexBasis: 80 }}><label>Vahid</label><UnitSelect value={nb.unit} onChange={(v) => setNb({ ...nb, unit: v })} /></div>
-          <div style={{ flexBasis: 100 }}><label>Miqdar</label><input type="number" step="any" value={nb.quantity} onChange={(e) => setNb({ ...nb, quantity: e.target.value })} /></div>
-          <div style={{ flexBasis: 120 }}><label>Vahid qiymət</label><input type="number" step="any" value={nb.unit_price} onChange={(e) => setNb({ ...nb, unit_price: e.target.value })} /></div>
-          <div style={{ flexGrow: 0 }}><button>Əlavə et</button></div>
-        </form>
-      )}
 
       {notInBudget.length > 0 && <>
         <h2>Büdcədə olmayan alınmış mallar</h2>

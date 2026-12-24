@@ -82,7 +82,7 @@ export default function PurchaseDetail() {
       </div>
       {msg && <div className="notice">{msg}</div>}
       {err && <div className="error">{err}</div>}
-      {reqs.length > 0 && <div className="warn" style={{ background: 'var(--amber-bg)', color: '#8a6d00' }}>{reqs.length} dəyişiklik sorğusu təsdiq gözləyir. <Link to="/approvals">Bax</Link></div>}
+      {reqs.length > 0 && <div className="warn" style={{ background: 'var(--amber-bg)', color: 'var(--amber)' }}>{reqs.length} dəyişiklik sorğusu təsdiq gözləyir. <Link to="/approvals">Bax</Link></div>}
 
       {editHead ? (
         <div className="card">
