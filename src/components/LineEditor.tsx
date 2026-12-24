@@ -1,3 +1,4 @@
+import { matchBudget } from '../lib/docparse'
 import UnitSelect from './UnitSelect'
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
@@ -56,6 +57,7 @@ export default function LineEditor({ line, index, onChange, onRemove, priceFacto
   const filled = Boolean(Number(line.quantity) && Number(line.doc_unit_price))
 
   const [more, setMore] = useState(false)
+  const [auto, setAuto] = useState(false) // budget line was picked by name match here, so a later name change may re-match
   const proj = projects.find((p) => p.id === line.project_id)
 
   return (
@@ -76,24 +78,22 @@ export default function LineEditor({ line, index, onChange, onRemove, priceFacto
         </span>
       </div>
       <div className="lc-grid">
-        <div className={`${ck('description')} lc-name`}><label>Malın adı</label><input value={line.description} required onChange={(e) => set({ description: e.target.value })} /></div>
+        <div className={`${ck('description')} lc-name`}><label>Malın adı</label><input value={line.description} required onChange={(e) => {
+          // No budget drop-down any more (Sabit, Dec 25): a typed name that matches a budget line links to it, so the price check still works.
+          const patch: Partial<LineDraft> = { description: e.target.value }
+          if (!line.budget_item_id || auto) {
+            const m = matchBudget(e.target.value, items)
+            patch.budget_item_id = m?.id ?? ''
+            setAuto(true)
+          }
+          set(patch)
+        }} /></div>
         <div className={ck('quantity')}><label>Miqdar</label><input type="number" step="any" inputMode="decimal" value={line.quantity} required onChange={(e) => set({ quantity: e.target.value })} /></div>
         <div className={ck('unit')}><label>Vahid</label><UnitSelect value={line.unit} required onChange={(v) => set({ unit: v })} /></div>
         <div className={ck('doc_unit_price')}><label>Vahid qiymət{currency !== 'AZN' ? `, ${currency}` : ''}</label><input type="number" step="any" min="0" inputMode="decimal" value={line.doc_unit_price} required onChange={(e) => set({ doc_unit_price: e.target.value })} /></div>
         <div className="field lc-sum"><label>Cəmi</label><div className="lc-sum-v">{filled ? azn(shown.gross) : '—'}</div></div>
       </div>
-      <div className="lc-grid2">
-        <div className={ck('budget_item_id')}><label>Büdcə maddəsi</label>
-          <select value={line.budget_item_id} onChange={(e) => {
-            const b = budget.find((x) => x.id === e.target.value)
-            set(b ? { budget_item_id: b.id, description: line.description || b.description, unit: b.unit } : { budget_item_id: '' })
-          }}>
-            <option value="">— Büdcədə yoxdur —</option>
-            {items.map((b) => <option key={b.id} value={b.id}>{b.item_code} · {b.description}</option>)}
-          </select>
-        </div>
-        <div className="field"><label>Marka</label><input value={line.brand} onChange={(e) => set({ brand: e.target.value })} /></div>
-      </div>
+      {bi && <div className="muted lc-budget">Büdcə sətri: {bi.item_code} · {bi.description}</div>}
       {filled && c.status === 'Over budget' && (
         <div className="warn">Büdcə qiyməti {azn(bi?.unit_price)} AZN/{az(line.unit)}, alınıb {azn(c.netUnit)} (ƏDV-siz). Bu sətirdə +{azn((c.netUnit - (bi?.unit_price ?? 0)) * (Number(line.quantity) || 0))} AZN.</div>
       )}

@@ -152,7 +152,7 @@ export default function NewPurchase() {
         const bi = (l.budget_item_id && items.find((b) => b.id === l.budget_item_id)) || (pid ? matchBudget(l.description, items) : null)
         const c: LineDraft['check'] = {}
         if (l.unsure) { c.description = true; c.quantity = true; c.doc_unit_price = true; c.unit = true }
-        if (bi) c.budget_item_id = true
+        // budget line is no longer shown as a field, so it is not marked for checking
         const base = emptyLine(pid, vat)
         return { ...base, description: l.description, brand: l.brand ?? '', unit: normUnit(l.unit || base.unit), vat_rate: rate ?? base.vat_rate,
           quantity: String(l.quantity), doc_unit_price: String(l.unit_price), budget_item_id: bi?.id ?? '', check: c }
@@ -223,7 +223,7 @@ export default function NewPurchase() {
       const bi = projectId ? matchBudget(l.description, items) : null
       const c: LineDraft['check'] = {}
       if (!l.sure || photo) { c.description = true; c.quantity = true; c.doc_unit_price = true; c.unit = true }
-      if (bi) c.budget_item_id = true
+      // budget line is no longer shown as a field, so it is not marked for checking
       return {
         ...emptyLine(projectId, vat), description: l.description, unit: normUnit(l.unit),
         quantity: String(l.quantity), doc_unit_price: String(l.unitPrice), budget_item_id: bi?.id ?? '', check: c,
@@ -234,6 +234,17 @@ export default function NewPurchase() {
   function enterByHand() {
     setLines([emptyLine(projectId, defaultVat)])
     setStep('confirm')
+  }
+
+  // "Ləğv et" on the manual / self-read form (Sabit, Dec 25): drop what was typed and go back to the upload screen.
+  function cancelEntry() {
+    const typed = supplierId || docNo || note || discount || transportAmount ||
+      lines.some((l) => l.description || l.quantity || l.doc_unit_price)
+    if (typed && !window.confirm('Doldurduqlarınız silinsin və alış yadda saxlanılmasın?')) return
+    setLines([emptyLine(projectId, defaultVat)]); setSupplierId(''); setDocNo(''); setNote(''); setDiscount('')
+    setTransportAmount(''); setTransportOwn(false); setPaidHow('unpaid'); setPayAmount(''); setCurrency('AZN'); setFxRate('')
+    setParsed(null); setCheck({}); setFiles([]); setError(''); setDate(today())
+    setStep('upload')
   }
 
   function addLine() {
@@ -507,6 +518,7 @@ export default function NewPurchase() {
         </div>
         <div className="field"><label>Qeyd</label><textarea value={note} onChange={(e) => setNote(e.target.value)} /></div>
         <button disabled={busy} className="big-btn" style={{ width: '100%' }}>{busy ? 'Yadda saxlanılır…' : draftId ? 'Təsdiqlə' : 'Təsdiqlə və alışı yadda saxla'}</button>
+        {!draftId && <button type="button" disabled={busy} className="secondary" style={{ width: '100%', marginTop: 8 }} onClick={cancelEntry}>Ləğv et</button>}
       </div>
     </form>
     </div>

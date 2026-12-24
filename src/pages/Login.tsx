@@ -14,6 +14,7 @@ export default function Login() {
     setBusy(true); setError('')
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) setError(azError(error))
+    else sessionStorage.setItem('metafor-just-signed-in', '1') // no fingerprint prompt right after a password sign-in
     setBusy(false)
   }
 

@@ -4,6 +4,7 @@ import { supabase } from './lib/supabase'
 import { DataProvider, useData } from './lib/data'
 import Layout from './components/Layout'
 import Login from './pages/Login'
+import BioLock from './components/BioLock'
 import SetPassword from './pages/SetPassword'
 import Home from './pages/Home'
 import More from './pages/More'
@@ -33,6 +34,7 @@ function Gate() {
   if (!session) return <Routes><Route path="*" element={<Login />} /></Routes>
   if (me && !me.active) return <div className="login card">Hesabınız deaktiv edilib. Adminə müraciət edin.</div>
   return (
+    <BioLock userId={session.user.id}>
     <Routes>
       <Route path="/set-password" element={<SetPassword />} />
       <Route element={<Layout />}>
@@ -56,6 +58,7 @@ function Gate() {
         <Route path="*" element={<Navigate to="/" />} />
       </Route>
     </Routes>
+    </BioLock>
   )
 }
 

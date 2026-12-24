@@ -360,3 +360,4 @@ tr.boq-total td { position: sticky; bottom: 0; background: #fff; font-weight: 70
 .pipes-legend .lg-valve { width: 2px; height: 12px; background: var(--text); border-radius: 1px; }
 .pipes-legend .lg-adv { width: 0; height: 0; border-radius: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid #1f9d55; }
 .app-version { text-align: center; color: var(--muted); font-size: .8rem; margin: 18px 0 6px; }
+.lc-budget { font-size: .8rem; margin-top: 4px; }
