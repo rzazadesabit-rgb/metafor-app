@@ -47,7 +47,6 @@ export default function Home() {
   const budgetOf = (pid: string) => budget.filter((b) => b.project_id === pid).reduce((a, b) => a + Number(b.quantity) * Number(b.unit_price), 0)
   const pipes = projects.filter((p) => p.status !== 'Completed').map((p) => ({ p, spent: spent[p.id] ?? 0, budget: budgetOf(p.id), adv: adv[p.id] ?? 0 }))
     .sort((a, b) => b.spent - a.spent)
-  const scale = Math.max(1, ...pipes.map((x) => Math.max(x.budget, x.spent, x.adv)))
   const now = new Date()
   const AZ_MONTHS = ['yanvar','fevral','mart','aprel','may','iyun','iyul','avqust','sentyabr','oktyabr','noyabr','dekabr']
   const AZ_DAYS = ['bazar','bazar ertəsi','çərşənbə axşamı','çərşənbə','cümə axşamı','cümə','şənbə']
@@ -93,6 +92,8 @@ export default function Home() {
           {pipes.map(({ p, spent: sp, budget: bu, adv: av }) => {
             const hot = bu > 0 && sp > bu
             const share = bu > 0 ? sp / bu : null
+            // each bar is measured against its own project's budget (or spend/advance if larger), so the bar end = 100% of that budget
+            const scale = Math.max(1, bu, sp, av)
             return (
               <Link key={p.id} to={`/projects/${p.id}`} className="pipe-row">
                 <div className="name">{p.code}<small>{p.name}</small></div>
